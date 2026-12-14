@@ -37,7 +37,7 @@ h1,h2,h3{font-family:var(--disp);font-weight:600;letter-spacing:.02em;margin:0;t
 .tabs button[aria-selected="true"]{background:var(--gold);color:#1a1405}
 .top .meta{margin-left:auto;color:var(--mute);font-size:12px;text-align:right;line-height:1.45}
 .top .meta span{color:var(--ink);font-weight:500}
-.fmt{display:flex;align-items:center;gap:8px}
+.fmt{display:flex;align-items:center;gap:8px}#fmtSeg{flex-wrap:wrap}
 .stepn{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--gold);color:#1a1405;font:700 13px/1 var(--disp);letter-spacing:0;margin-right:8px;vertical-align:1px}
 @media (max-width:760px){.top .meta{margin-left:0;text-align:left}}
 main{padding:16px 20px 28px;max-width:1500px;margin:0 auto}
@@ -58,7 +58,7 @@ main{padding:16px 20px 28px;max-width:1500px;margin:0 auto}
 </style>
 <header class="top">
   <div class="brand"><h1>Phòng lab <b>GTO</b> 8-max</h1></div>
-  <div class="fmt"><span class="lbl">Loại bàn</span><div class="seg" id="fmtSeg"><button type="button" data-f="str" aria-pressed="true">200bb + Straddle</button><button type="button" data-f="std" aria-pressed="false">100bb thường</button></div></div>
+  <div class="fmt"><span class="lbl">Loại bàn</span><div class="seg" id="fmtSeg"><button type="button" data-f="str" aria-pressed="true">200bb + Straddle</button><button type="button" data-f="std" aria-pressed="false">100bb</button><button type="button" data-f="d150" aria-pressed="false">150bb</button><button type="button" data-f="d250" aria-pressed="false">250bb</button><button type="button" data-f="d300" aria-pressed="false">300bb</button></div></div>
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-preflop" aria-selected="true" data-view="preflop">Preflop</button>
     <button role="tab" id="tab-flop" aria-selected="false" data-view="flop">Giải flop</button>
@@ -84,6 +84,14 @@ main{padding:16px 20px 28px;max-width:1500px;margin:0 auto}
 .sitgroup .lbl.mwl{color:#8fc1ee}
 .dealer{position:absolute;transform:translate(-50%,-50%);width:17px;height:17px;border-radius:50%;background:#f4f1e6;color:#222;font:700 10px/17px var(--mono);text-align:center}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
+.ovh{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:6px}.ovh h3{font-size:22px}
+.ovg{margin-top:12px}.ovg>.lbl{margin-bottom:4px}
+.ovr{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,2fr) minmax(0,1.6fr);gap:4px 12px;align-items:center;width:100%;border:0;border-top:1px solid var(--line);background:none;padding:8px 4px;text-align:left;font-size:13px;border-radius:0}
+.ovr:hover{background:var(--panel2)}.ovr.on{background:var(--panel2);box-shadow:inset 3px 0 0 var(--gold)}
+.ovr .t b{display:block;font:600 15px/1.2 var(--disp);letter-spacing:.03em}.ovr .t span{color:var(--mute);font-size:11.5px}
+.ovr .bar{display:flex;height:18px;border-radius:4px;overflow:hidden;background:var(--void)}.ovr .bar i{display:flex;align-items:center;justify-content:center;font:700 10.5px/1 var(--mono);color:#fff;overflow:hidden;white-space:nowrap}
+.ovr .ex{font:500 11.5px/1.45 var(--mono);color:var(--mute)}.ovr .ex b{color:var(--ink);font-weight:600}
+@media (max-width:760px){.ovr{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}.ovr .ex{grid-column:1/-1}}
 .chip{border:1px solid var(--line);background:var(--panel2);border-radius:999px;padding:4px 11px;font:600 14px/1.2 var(--disp);letter-spacing:.04em;color:var(--ink)}
 .chip:hover{border-color:var(--mute)}
 .chip[aria-pressed="true"]{background:var(--ink);color:#10161e;border-color:var(--ink)}
@@ -145,6 +153,7 @@ main{padding:16px 20px 28px;max-width:1500px;margin:0 auto}
       <div class="grid" id="preGrid"></div>
       <p class="note cap">Số nhỏ ở góc ô chỉ xuất hiện ở hand trộn: đó là % số lần chọn hành động mạnh nhất (raise, hoặc call nếu không raise). Rê chuột vào ô hoặc con số để xem giải thích.</p>
     </div></div>
+    <div class="panel" id="preAll"></div>
   </div>
   <div class="col right">
     <div class="panel best" id="preHand"></div>
@@ -635,14 +644,34 @@ const FORMATS={
   tier:{'UTG+1':'EP',LJ:'EP',HJ:'MP',CO:'MP',BTN:'CO',SB:'CO',BB:'SB'},
   resp:{LJ:'IP',HJ:'IP',CO:'IP',BTN:'BTN',SB:'SB',BB:'SB',STR:'BB'},over:{'SB>BB':['BTN','CO'],'SB>STR':['BB','SB']}}
 };
+// stack sâu (không straddle): dùng chung vị trí với bộ 100bb, range được điều chỉnh theo nguyên tắc chung, là xấp xỉ
+FORMATS.d150=Object.assign({},FORMATS.std,{id:'d150',label:'150bb',stack:150,deep:1});
+FORMATS.d250=Object.assign({},FORMATS.std,{id:'d250',label:'250bb',stack:250,deep:2});
+FORMATS.d300=Object.assign({},FORMATS.std,{id:'d300',label:'300bb',stack:300,deep:2.5});
 let FMT=FORMATS.str;
 function setFormat(id){FMT=FORMATS[id]||FORMATS.std;return FMT;}
 function getFormat(){return FMT;}
 function postIdx(p){return FMT.ring.indexOf(p);} // thứ tự hành động sau flop
 function isBlind(p){return FMT.blinds[p]!==undefined;}
 function openSize(p){return(isBlind(p)?3:2.5)*FMT.unit;}
-function pair(o){const r=parseRange(o.r),c=parseRange(o.c);for(let i=0;i<169;i++)c[i]=Math.min(c[i],1-r[i]);return{r,c};}
-function rfi(p){return parseRange(RFI[FMT.rfi[p]]||'');}
+// nhóm hand dùng khi điều chỉnh chart cho stack sâu (ô i của lưới 13×13; hàng/cột 0 = A)
+const dPrem=i=>i===0||i===14||i===1||i===13;                              // AA KK AKs AKo
+const dSpec=i=>{const r=Math.floor(i/13),c=i%13;if(r===c)return r>=5;if(r<c)return(r===0&&c>=5)||(r>=3&&c-r<=2);return false;}  // đôi 99-, Axs nhỏ, suited connector/gapper
+const dBluff=i=>i>=9&&i<=12;                                             // A5s-A2s: giữ vai trò bluff 3-bet/4-bet
+const dWeakO=i=>{const r=Math.floor(i/13),c=i%13;return r>c&&((c===0&&r>=3)||(c>=1&&c<=3&&r<=4&&!(c===1&&r===2)));}  // AJo-, KJo, QJo, KTo...
+function deepAdj(r,c,k){let canCall=0;for(let i=0;i<169;i++)canCall+=c[i];
+  for(let i=0;i<169;i++){if(dPrem(i))continue;
+    if(r[i]>0&&!dBluff(i)){const cut=r[i]*Math.min(0.5,0.15*k);r[i]-=cut;if(canCall>0)c[i]=Math.min(1-r[i],c[i]+cut);}
+    if(dSpec(i)&&r[i]+c[i]>0.001&&canCall>0)c[i]=Math.min(1-r[i],c[i]+(1-r[i]-c[i])*Math.min(0.5,0.2*k));
+    if(dWeakO(i))c[i]*=Math.max(0,1-0.12*k);}
+  return{r,c};}
+function deepRfi(w,k){const o=Float32Array.from(w);
+  for(let i=0;i<169;i++){if(dWeakO(i)){o[i]=w[i]*Math.max(0,1-0.1*k);continue;}if(!dSpec(i))continue;
+    if(w[i]>0)o[i]=Math.min(1,w[i]+(1-w[i])*Math.min(0.6,0.3*k));
+    else{const r=Math.floor(i/13),c=i%13,nb=[c>0?i-1:-1,c<12?i+1:-1,r>0?i-13:-1,r<12?i+13:-1].some(j=>j>=0&&w[j]>0.5);if(nb)o[i]=Math.min(0.5,0.2*k);}}
+  return o;}
+function pair(o){const r=parseRange(o.r),c=parseRange(o.c);for(let i=0;i<169;i++)c[i]=Math.min(c[i],1-r[i]);return FMT.deep?deepAdj(r,c,FMT.deep):{r,c};}
+function rfi(p){const w=parseRange(RFI[FMT.rfi[p]]||'');return FMT.deep?deepRfi(w,FMT.deep):w;}
 function vsOpen(opener,resp){const ov=FMT.over[opener+'>'+resp],t=VS_OPEN[ov?ov[0]:FMT.resp[resp]];let o=t[ov?ov[1]:FMT.tier[opener]];if(!o)o=t.MP||{r:'',c:''};return pair(o);}
 function vs3bet(opener,tb){const t=VS_3BET[FMT.tier[opener]];return pair(t[postIdx(opener)>postIdx(tb)?'BL3':'IP3']);}
 function vs4bet(opener,tb){return pair(VS_4BET[postIdx(tb)<postIdx(opener)?'BL':'IP']);}
@@ -1161,7 +1190,7 @@ function preData(H,s){
   if(s.kind==='rfi'){const sz=openSize(H);return{prior:ONES,r:rfi(H),c:ZEROS,labels:['Raise '+sz+'bb','Call','Fold'],title:H+' mở đầu',sub:'Mọi người phía trước đã fold. Chỉ raise hoặc fold.',mid:'<b>'+H+'</b>open '+sz+'bb'};}
   if(s.kind==='vsopen'){const v=vsOpen(s.vs,H);return{prior:ONES,r:v.r,c:v.c,labels:['3-bet','Call','Fold'],title:H+' gặp open của '+s.vs,sub:s.vs+' open '+openSize(s.vs)+'bb, tới lượt bạn.',vill:s.vs,villTag:'OPEN',mid:'<b>'+s.vs+' → '+H+'</b>gặp open'};}
   if(s.kind==='vs3'){const v=vs3bet(H,s.vs);return{prior:rfi(H),r:v.r,c:v.c,labels:['4-bet','Call','Fold'],title:H+' open, gặp 3-bet của '+s.vs,sub:'Chỉ tính trên những hand bạn đã open.',vill:s.vs,villTag:'3-BET',mid:'<b>'+H+' ⇄ '+s.vs+'</b>gặp 3-bet'};}
-  const v=vs4bet(s.vs,H);return{prior:vsOpen(s.vs,H).r,r:v.r,c:v.c,labels:['All-in','Call','Fold'],title:H+' 3-bet, gặp 4-bet của '+s.vs,sub:'Chỉ tính trên những hand bạn đã 3-bet.',vill:s.vs,villTag:'4-BET',mid:'<b>'+s.vs+' ⇄ '+H+'</b>gặp 4-bet'};
+  const v=vs4bet(s.vs,H);return{prior:vsOpen(s.vs,H).r,r:v.r,c:v.c,labels:[FMT.deep?'5-bet':'All-in','Call','Fold'],title:H+' 3-bet, gặp 4-bet của '+s.vs,sub:'Chỉ tính trên những hand bạn đã 3-bet.',vill:s.vs,villTag:'4-BET',mid:'<b>'+s.vs+' ⇄ '+H+'</b>gặp 4-bet'};
 }
 let preCells,preD;
 function renderPre(){
@@ -1199,8 +1228,25 @@ function renderPre(){
   $('#preBar').innerHTML=fr.map((f,i)=>f>0.001?'<div style="width:'+(f*100)+'%;background:'+cols[i]+'"'+tipA(d.labels[i]+' '+pc(f)+': tỷ lệ số combo trong range chọn hành động này ('+fmt(f*tot,0)+' trên '+fmt(tot,0)+' combo).')+'>'+(f>0.13?d.labels[i]+' '+pc(f):f>0.05?pc(f):'')+'</div>':'').join('');
   $('#preLegend').innerHTML=fr.map((f,i)=>(i===1&&f<0.001)?'':'<span><i style="background:'+cols[i]+'"></i>'+d.labels[i]+' <b class="num" style="color:var(--ink)">'+pc(f)+'</b> · '+fmt(f*tot,0)+' combo</span>').join('')+
     '<span>Range tới spot này: <b class="num" style="color:var(--ink)">'+pc(tot/1326)+'</b> tổng số hand</span>';
-  renderPreHand();
+  renderPreHand();renderSeatAll();
 }
+/* ---------- tổng quan một ghế: mọi tình huống hai người, tỷ lệ raise / call / fold, hand rìa ---------- */
+function seatRow(H,s,lab,sub){const d=preData(H,s);let tot=0,tr=0,tc=0;const rr=[],cc=[];
+  for(let i=0;i<169;i++){const p=d.prior[i];if(!(p>0.01))continue;const n=cellCombos(i)*p;tot+=n;tr+=n*d.r[i];tc+=n*d.c[i];if(d.r[i]>=0.5)rr.push(i);else if(d.c[i]>=0.5)cc.push(i);}
+  if(!(tot>0))return '';const f=[tr/tot,tc/tot,Math.max(0,1-(tr+tc)/tot)],cols=[COL.b2,COL.p,COL.f];
+  const edge=a=>a.sort((x,y)=>handScore(x)-handScore(y)).slice(0,3).map(cellName).join(', ');
+  const on=pre.sit.kind===s.kind&&(s.kind==='rfi'||pre.sit.vs===s.vs)&&!pre.sit.caller&&pre.sit.kind!=='vssq';
+  const tip=d.title+': '+d.labels[0]+' '+pc(f[0])+(s.kind!=='rfi'?', '+d.labels[1]+' '+pc(f[1]):'')+', Fold '+pc(f[2])+' trên '+fmt(tot,0)+' combo tới spot.'+(rr.length?'\nHand yếu nhất vẫn '+d.labels[0].toLowerCase()+' (từ 50%): '+edge(rr.slice()):'')+(cc.length?'\nHand yếu nhất vẫn call: '+edge(cc.slice()):'')+'\nBấm để mở chart này.';
+  return '<button type="button" class="ovr'+(on?' on':'')+'" data-ok="'+s.kind+'" data-ov="'+(s.vs||'')+'"'+tipA(tip)+'><span class="t"><b>'+esc(lab)+'</b><span>'+esc(sub)+' · '+fmt(tot,0)+' combo</span></span><span class="bar">'+f.map((x,k)=>x>0.004?'<i style="width:'+(x*100).toFixed(1)+'%;background:'+cols[k]+'">'+(x>0.22?(k===2?'Fold ':k===1?'Call ':(s.kind==='rfi'?'Open ':d.labels[0].split(' ')[0]+' '))+Math.round(x*100)+'%':x>0.07?Math.round(x*100)+'%':'')+'</i>':'').join('')+'</span><span class="ex">'+
+    (rr.length?d.labels[0].split(' ')[0]+' tới: <b>'+edge(rr.slice())+'</b>':'')+(cc.length?(rr.length?'<br>':'')+'Call tới: <b>'+edge(cc.slice())+'</b>':'')+(!rr.length&&!cc.length?'Gần như luôn fold':'')+'</span></button>';}
+function renderSeatAll(){const H=pre.hero,S=sitsFor(H),F=getFormat();let h='';
+  const grp=(t,rows)=>{rows=rows.filter(Boolean);if(rows.length)h+='<div class="ovg"><div class="lbl">'+t+'</div>'+rows.join('')+'</div>';};
+  grp('Chưa ai vào pot',S.rfi?[seatRow(H,{kind:'rfi'},H+' open '+openSize(H)+'bb','mọi người trước đã fold')]:[]);
+  grp('Gặp open của',S.vsopen.map(v=>seatRow(H,{kind:'vsopen',vs:v},'Gặp '+v+' open',v+' open '+openSize(v)+'bb')));
+  grp('Bạn open, gặp 3-bet của',S.vs3.map(v=>seatRow(H,{kind:'vs3',vs:v},v+' 3-bet','trên range bạn đã open')));
+  grp('Bạn 3-bet, gặp 4-bet của',S.vs4.map(v=>seatRow(H,{kind:'vs4',vs:v},v+' 4-bet','trên range bạn đã 3-bet')));
+  $('#preAll').innerHTML='<div class="ovh"><h3>Tổng quan ghế '+esc(H)+'</h3><span class="note">'+esc(F.label)+(F.deep?' · chart xấp xỉ':'')+'</span></div><p class="note">Mọi tình huống hai người của ghế này trên một bảng: thanh màu là tỷ lệ raise, call, fold trên cả range tới spot; cột phải là những hand <b>yếu nhất vẫn chơi</b> (ranh giới của range). Bấm một dòng để mở chart đó ở trên. Đổi ghế bằng cách bấm ghế trên bàn.</p>'+h;}
+$('#preAll').addEventListener('click',e=>{const b=e.target.closest('.ovr');if(!b)return;pre.sit=b.dataset.ok==='rfi'?{kind:'rfi'}:{kind:b.dataset.ok,vs:b.dataset.ov};renderPre();$('#preTitle').scrollIntoView({behavior:motionOK()?'smooth':'auto',block:'start'});});
 function renderPreHand(){
   const d=preD,i=pre.cell,p=d.prior[i],r=d.r[i],c=d.c[i];
   preCells.forEach((x,k)=>x.classList.toggle('sel',k===i));
@@ -1488,7 +1534,7 @@ function treeKey(){const t=treeCfg();return t.bets.map(b=>b.join('/')).join(';')
 function syncTreeUI(){ // ô tick overbet phản ánh hai ô bet turn và river; dòng đầu trang ghi mức rake đang dùng
   const has=id=>sizes(id,[]).some(x=>x>1.001);$('#ob').checked=has('#bT')&&has('#bR');
   const t=treeCfg(),F=getFormat();
-  $('#fmtNote').textContent=(F.id==='str'?'Stack 200bb · SB 0.5 / BB 1 / straddle 2bb':'Stack 100bb · SB 0.5 / BB 1')+' · '+(t.rake>0?'rake '+fmt(t.rake*100,2)+'%'+(t.rakeCap>0?', trần '+fmt(t.rakeCap,2)+'bb':'')+' (sau flop)':'không rake');
+  $('#fmtNote').textContent=(F.id==='str'?'Stack 200bb · SB 0.5 / BB 1 / straddle 2bb':'Stack '+F.stack+'bb · SB 0.5 / BB 1'+(F.deep?' · chart xấp xỉ':''))+' · '+(t.rake>0?'rake '+fmt(t.rake*100,2)+'%'+(t.rakeCap>0?', trần '+fmt(t.rakeCap,2)+'bb':'')+' (sau flop)':'không rake');
 }
 /* ---------- kho lời giải flop: bộ nhớ phiên + IndexedDB (nếu trình duyệt cho phép) + thư viện giải sẵn đi kèm trang ---------- */
 const store={mem:new Map(),meta:new Map(),db:null,dbChecked:false,lib:null,libReady:Promise.resolve(),dbReady:Promise.resolve()};
@@ -2131,7 +2177,7 @@ function applyFormat(id,silent){
   const F=setFormat(id),last=F.order[7];
   $('#fmtSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===F.id));
   syncTreeUI();
-  $('#preNote').innerHTML=F.id==='str'
+  $('#preNote').innerHTML=F.deep?'Bàn <b>8-max, stack '+F.stack+'bb</b>, không straddle, open 2.5bb (SB 3bb). <b style="color:var(--gold)">Đây là chart xấp xỉ</b>, không phải lời giải solver: lấy bộ 100bb rồi điều chỉnh theo nguyên tắc chung khi stack sâu lên: chơi thêm đôi nhỏ, suited connector và Axs (bài dễ trúng lớn); bớt hand khác chất yếu như KJo, QJo, ATo (dễ thua pot lớn); 3-bet và 4-bet value chặt hơn, phần bớt đi chuyển sang call; giữ A5s-A2s làm bluff. Mức điều chỉnh tăng dần theo độ sâu stack. Sau flop, solver vẫn giải thật với stack này.'+MWNOTE:F.id==='str'
     ?'Bàn <b>8-max có straddle bắt buộc</b>: ghế UTG (ghi là STR) đặt sẵn 2bb và hành động cuối cùng ở preflop. Stack 200bb tức là sâu <b>100 lần straddle</b>; open 5bb, blind open 6bb. Chart ở chế độ này được <b>quy đổi từ bộ 100bb</b> theo đơn vị straddle và theo số người còn phía sau, nên là xấp xỉ, chưa phải lời giải riêng cho straddle. Tần suất làm tròn theo bậc 25%.'+MWNOTE
     :'Chart tham khảo theo lý thuyết solver cho <b>8-max, 100bb, open 2.5bb (SB 3bb)</b>. Đây là bộ range tôi tự soạn, làm tròn tần suất theo bậc 25%, không phải dữ liệu của GTO Wizard.'+MWNOTE;
   pre.hero='BTN';pre.sit={kind:'rfi'};sv.picks=['BTN',last];sv.type='SRP';renderPre();scenarioChanged();
