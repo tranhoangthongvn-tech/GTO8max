@@ -347,7 +347,14 @@ details[open] summary{margin-bottom:8px;color:var(--ink)}
 .trq{margin:0 0 8px;font:600 17px/1.2 var(--disp);letter-spacing:.04em}
 .act.big{padding:14px 12px}.act.big b{font-size:21px}.act.big em{margin-top:3px}
 .act.chosen{outline:3px solid #fff;outline-offset:-3px}.fixnote{margin:10px 0 0;padding:8px 11px;border-radius:8px;background:var(--void);border:1px dashed var(--gold);font-size:13.5px}
-.act.tried{opacity:.38;text-decoration:line-through;text-decoration-thickness:2px}.act.big:disabled:not(.chosen){opacity:.45}
+.act.big:disabled:not(.chosen){opacity:.45}
+.act.big{position:relative;overflow:hidden}
+.act.big.wrong{opacity:1!important}.act.big.wrong::after{content:'';position:absolute;inset:0;background:rgba(14,19,26,.5);pointer-events:none}.act.big.wrong::before{z-index:1}.act .tag{z-index:2}.act.big.wrong b,.act.big.wrong em{position:relative;z-index:2}
+.act.big.wrong::before{content:'';position:absolute;inset:0;background:linear-gradient(to top right,transparent calc(50% - 2px),#ff4d4d calc(50% - 2px),#ff4d4d calc(50% + 2px),transparent calc(50% + 2px)),linear-gradient(to bottom right,transparent calc(50% - 2px),#ff4d4d calc(50% - 2px),#ff4d4d calc(50% + 2px),transparent calc(50% + 2px));pointer-events:none}
+.act.big.wrong b{text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:#ff4d4d}
+.act .tag{position:absolute;top:6px;right:6px;border-radius:5px;padding:2px 7px;font:700 12px/1.2 var(--disp);letter-spacing:.06em;color:#fff}
+.act .tag.x{background:#c62828}.act .tag.ok{background:#1b8a4c}
+.act.big.right{opacity:1!important;box-shadow:0 0 0 3px #fff inset}
 .fb{border:2px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;background:var(--panel2)}
 .fbhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px}
 .vbadge{border-radius:6px;padding:5px 11px;font:700 19px/1 var(--disp);letter-spacing:.05em;text-transform:uppercase;color:#10161e}
@@ -1979,8 +1986,8 @@ function renderTrain(){
   else if(q.state==='end')h+='<div class="empty endmsg">'+esc(q.msg)+'</div>'+(isPre?'':replayHTML(q))+'<div class="row" style="margin-top:12px"><button type="button" class="btn go" id="trNext">'+(q.review?'Câu ôn tiếp (Space)':'Ván mới (Space)')+'</button></div>';
   else{
     const tried=q.tried||[],miss=q.state==='miss';
-    h+='<p class="trq">'+(q.state==='ask'?'Tới lượt bạn'+(isPre?'':' trên '+STN[q.v.street])+'. Chọn hành động:':miss?'Chưa đúng. Chọn lại một hành động khác:':'Bạn đã chọn:')+'</p><div class="acts">'+q.items.map((it,k)=>{const was=tried.includes(k),dis=q.state==='fb'||was;
-      return '<button type="button" class="act big'+(q.state==='fb'&&q.choice===k?' chosen':'')+(miss&&was?' tried':'')+'" data-k="'+k+'" '+(dis?'disabled':'')+' style="background:'+it.color+'"><b>'+esc(it.name)+'</b><em>'+(miss&&was?'đã chọn, chưa đúng':'phím '+(k+1))+'</em></button>';}).join('')+'</div>';
+    h+='<p class="trq">'+(q.state==='ask'?'Tới lượt bạn'+(isPre?'':' trên '+STN[q.v.street])+'. Chọn hành động:':miss?'Chưa đúng. Chọn lại một hành động khác:':'Bạn đã chọn:')+'</p><div class="acts">'+q.items.map((it,k)=>{const was=tried.includes(k),dis=q.state==='fb'||was,fb=q.state==='fb',ok=fb&&k===q.choice&&q.grade&&q.grade.v<=1,wrong=was&&!ok,best=fb&&k===trTop(q);
+      return '<button type="button" class="act big'+(fb&&q.choice===k?' chosen':'')+(wrong?' wrong':'')+(best||ok?' right':'')+'" data-k="'+k+'" '+(dis?'disabled':'')+' style="background:'+it.color+'">'+(wrong?'<span class="tag x">✗ SAI</span>':best||ok?'<span class="tag ok">✓ '+(best?'GTO':'ĐÚNG')+'</span>':'')+'<b>'+esc(it.name)+'</b><em>'+(wrong?'bạn đã chọn, chưa đúng':ok?'bạn chọn đúng':best?'GTO chọn nhiều nhất':'phím '+(k+1))+'</em></button>';}).join('')+'</div>';
     if(miss){const g=q.grade,vd=VERD[g.v];h+='<div class="fb v'+g.v+'" style="border-color:'+vd.c+';--vc:'+vd.c+'"><div class="fbhead"><span class="vbadge" style="background:'+vd.c+'">'+vd.t+'</span>'+(tried.length===1?'<b class="num pts">+'+g.pts+' điểm</b>':'')+
       '<span>'+(tried.length===1?'Điểm của câu này đã ghi theo lần chọn đầu.':'Lần chọn lại này không tính điểm.')+'</span></div><p class="bestsub" style="margin:8px 0 0">Bạn được làm lại: bấm một hành động khác ở trên (phím số) cho tới khi đúng'+(isPre||q.review?'':', rồi ván đi tiếp tới turn và river')+'. Hoặc xem đáp án. Chọn lại không làm thay đổi điểm.</p></div>'+
       '<div class="row" style="margin-top:12px"><button type="button" class="btn" id="trReveal">Xem đáp án (Space)</button></div>';}
