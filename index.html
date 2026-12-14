@@ -224,6 +224,15 @@ details[open] summary{margin-bottom:8px;color:var(--ink)}
 .clsr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2.4fr) 92px;gap:10px;align-items:center;font-size:13px;padding:3px 0;cursor:help}
 .clsr .sb{height:16px;border-radius:4px;background:var(--void);overflow:hidden}.clsr .sb i{display:block;height:100%}
 .clsr em{font-style:normal;color:var(--mute);font-size:12px;text-align:right}
+.replay{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel2);animation:rise .3s ease-out both}
+.rphead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:8px;font-size:13px;color:var(--mute)}.rphead b{color:var(--ink)}
+.rpst{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.rpn{display:flex;flex-direction:column;gap:4px}.rpn b{font:600 16px/1 var(--disp);letter-spacing:.08em;text-transform:uppercase}.rpb{display:flex;gap:2px;flex-wrap:wrap}.rpb .cd{font-size:12px;padding:2px 3px}
+.rpacts{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.rpsep{color:var(--mute)}
+.rpa{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:5px 9px;font:600 14px/1.2 var(--disp);letter-spacing:.03em}
+.rpa.me{border-color:var(--vc,var(--gold));box-shadow:inset 0 -2px 0 var(--vc,var(--gold))}.rpa i{width:9px;height:9px;border-radius:50%}.rpa b{color:var(--vc,var(--ink))}
+.rpa:not(:disabled):hover{border-color:var(--ink)}.rpa:disabled{cursor:default;opacity:.8}
+@media (max-width:760px){.rpst{grid-template-columns:minmax(0,1fr)}}
 .err{background:#3a1820;border:1px solid var(--b3);border-radius:8px;padding:9px 11px;font-size:13px;color:#ffd4d4}
 </style>
 <section class="view" id="view-flop" aria-labelledby="tab-flop" hidden>
@@ -1729,7 +1738,7 @@ function trOnView(v){
   if(d.t==='end'){trEnd(d.fold?'Ván kết thúc: '+(q.lastActor===q.hero?'bạn':'đối thủ')+' fold.':d.msg);return;}
   if(d.t==='card'){q.path=v.path.concat(d.c);q.log.push({t:'c',street:v.street,card:d.c});q.msg=v.street===1?'Đang giải turn '+cardTxt(d.c)+' với đủ 48 lá river':'Đang chia river';trStep();return;}
   const A=v.actions,n=(v.hands||sv.sol.hands)[q.hero].c1.length;q.pot=v.pot;q.stk=v.stk;
-  const push=(a,me,auto)=>{sndAct(A[a]);q.path=v.path.concat(a);q.log.push({t:'a',player:v.player,action:A[a],me,auto});q.lastActor=v.player;if(me){q.lastHero=A[a];q.heroStreet=v.street;}q.msg=me?'Đang đánh tự động street này':'Đối thủ đang nghĩ';trStep();};
+  const push=(a,me,auto)=>{sndAct(A[a]);q.path=v.path.concat(a);q.log.push({t:'a',player:v.player,action:A[a],me,auto,st:v.street,at:v.path.slice()});q.lastActor=v.player;if(me){q.lastHero=A[a];q.heroStreet=v.street;}q.msg=me?'Đang đánh tự động street này':'Đối thủ đang nghĩ';trStep();};
   if(d.t==='auto'){push(d.a,d.me,true);return;}
   if(d.t==='opp'){const mo=actMeta(v),nmO=q.names[v.player],after=q.heroStreet===v.street&&q.lastHero;
     if(!q.oppInfos)q.oppInfos=[];q.oppInfos.push({name:nmO,forced:d.forced,pick:actLong(A[d.a]),title:after?'Sau khi bạn '+actShort(q.lastHero).toLowerCase()+', '+nmO+' theo GTO sẽ':nmO+' hành động trước trên '+STN[v.street]+', theo GTO sẽ',
@@ -1796,7 +1805,7 @@ function trNext(){
   if(q.review&&(q.state==='fb'||q.state==='end')){tr.revCur=null;trNew();return;}
   if(q.type==='post'&&q.state==='fb'){const use=trUseIdx(q),it=q.items[use],fixed=use!==q.choice;
     if(it.freq<0.01&&q.v.actions[it.a].k!=='f'){q.state='end';q.msg='Nhánh này không có trong lời giải nên ván dừng tại đây.';renderTrain();return;}
-    sndAct(q.v.actions[it.a]);q.path=q.v.path.concat(it.a);q.log.push({t:'a',player:q.hero,action:q.v.actions[it.a],me:true,fixed});q.lastActor=q.hero;q.lastHero=q.v.actions[it.a];q.heroStreet=q.v.street;q.oppInfos=[];q.msg='Đối thủ đang nghĩ';trStep();return;}
+    sndAct(q.v.actions[it.a]);q.path=q.v.path.concat(it.a);const fg=q.firstGrade,f0=q.items[q.tried[0]];q.log.push({t:'a',player:q.hero,action:q.v.actions[it.a],me:true,fixed,st:q.v.street,at:q.v.path.slice(),g:fg?{v:fg.v,pts:fg.pts,loss:fg.loss||0,pick:f0?f0.name:'',best:q.items[trTop(q)].name}:null});q.lastActor=q.hero;q.lastHero=q.v.actions[it.a];q.heroStreet=q.v.street;q.oppInfos=[];q.msg='Đối thủ đang nghĩ';trStep();return;}
   if(q.state==='miss'){q.state='fb';renderTrain();return;}
   if(q.state==='ask'||q.state==='load')return;
   trNew();
@@ -1877,6 +1886,19 @@ function fbHTML(q,hasEv){
 function trDescHTML(q,board,isPre){if(isPre||!q.cards||board.length<3)return '';const d=handDesc(q.cards,board);if(!d)return '';
   let e=null;if(q.v&&q.v.eq&&q.idx>=0&&(q.state==='ask'||q.state==='miss'||q.state==='fb')){const x=q.v.eq[q.hero][q.idx];if(x===x)e=x;}
   return '<p class="hdesc"'+tipA('Mô tả hand của bạn trên board hiện tại. Equity là tỷ lệ thắng trung bình nếu lật bài tới river, đấu với range đối thủ còn lại ở điểm này.')+'>'+esc(d)+(e!==null?'<span>Equity <b class="num">'+pc(e)+'</b> trước range '+esc(q.names[1-q.hero])+'</span>':'')+'</p>';}
+/* ---------- xem lại cả ván sau khi kết thúc: từng street, từng quyết định, bấm để mở trong Giải flop ---------- */
+function replayHTML(q){
+  if(!q.log||!q.log.length)return '';
+  const st=[{n:'Flop',b:sv.board.slice(),it:[]}];let cur=st[0];
+  q.log.forEach((l,i)=>{if(l.t==='c'){cur={n:l.street===1?'Turn':'River',b:cur.b.concat(l.card),it:[]};st.push(cur);}else cur.it.push(i);});
+  const gs=q.log.filter(l=>l.g);let pts=0,loss=0;gs.forEach(l=>{pts+=l.g.pts;loss+=l.g.loss;});
+  let h='<div class="replay"><div class="rphead"><div class="lbl">Xem lại ván</div>'+(gs.length?'<span>'+gs.length+' quyết định được chấm · trung bình <b class="num">'+Math.round(pts/gs.length)+'</b> điểm · EV mất <b class="num">'+fmt(loss,2)+'bb</b></span>':'<span>Ván này chưa có quyết định nào được chấm.</span>')+'</div>';
+  st.forEach(s=>{h+='<div class="rpst"><div class="rpn"><b>'+s.n+'</b><span class="rpb">'+s.b.map(c=>cardHTML(c)).join('')+'</span></div><div class="rpacts">'+
+    (s.it.length?s.it.map(i=>{const l=q.log[i],who=l.me?(l.auto?'Máy đánh hộ':'Bạn'):q.names[l.player],g=l.g,col=g?VERD[g.v].c:null,can=!!l.at;
+      const tip=g?'Bạn chọn '+g.pick+' · '+VERD[g.v].t+' · '+g.pts+' điểm'+(g.loss>0.005?' · mất '+fmt(g.loss,2)+'bb EV':'')+(g.v>=2?'\nNước GTO dùng nhiều nhất: '+g.best:'')+(l.fixed?'\nVán đi tiếp theo nước đúng: '+actLong(l.action):''):who+' '+actLong(l.action);
+      return '<button type="button" class="rpa'+(l.me&&!l.auto?' me':'')+'"'+(can?' data-rp="'+i+'"':' disabled')+(col?' style="--vc:'+col+'"':'')+tipA(tip+(can?'\nBấm để mở đúng điểm này trong tab Giải flop.':''))+'>'+(g?'<i style="background:'+col+'"></i>':'')+esc(who)+' '+esc(actShort(l.action).toLowerCase())+(g?' <b class="num">'+g.pts+'</b>':'')+'</button>';}).join('<span class="rpsep">›</span>'):'<span class="note">Không ai hành động.</span>')+'</div></div>';});
+  return h+'<p class="note" style="margin-top:6px">Chấm màu là kết quả chấm điểm lần chọn đầu tiên của bạn. Bấm một hành động bất kỳ để mở đúng điểm đó trong Giải flop, xem cả lưới chiến thuật.</p></div>';
+}
 function renderTrain(){
   const q=tr.q,G=$('#trGame');if(!q){G.innerHTML='';return;}
   if(q.type==='none'){G.innerHTML='<div class="empty">Không có tình huống nào khớp lựa chọn bên trái. Hãy tích thêm loại tình huống hoặc đổi ghế.</div>';return;}
@@ -1908,7 +1930,7 @@ function renderTrain(){
   if(!isPre&&q.log.length)h+='<div class="path">'+q.log.map(l=>l.t==='c'?'<button type="button" disabled>'+(l.street===1?'Turn ':'River ')+cardHTML(l.card)+'</button>':'<button type="button" disabled class="'+(l.me&&!l.auto?'cur':'')+'">'+(l.me?(l.auto?'Máy đánh hộ':l.fixed?'Bạn (sửa lại)':'Bạn'):q.names[l.player])+' '+actShort(l.action).toLowerCase()+'</button>').join('<span>›</span>')+'</div>';
   if(!isPre&&q.oppInfos&&q.oppInfos.length&&q.state!=='load')h+=q.oppInfos.slice(-3).map(oppHTML).join('');
   if(q.state==='load')h+='<div class="empty thinking" id="trMsg">'+esc(q.msg||'')+'<span class="dots"><i></i><i></i><i></i></span></div>';
-  else if(q.state==='end')h+='<div class="empty endmsg">'+esc(q.msg)+'</div><div class="row" style="margin-top:12px"><button type="button" class="btn go" id="trNext">'+(q.review?'Câu ôn tiếp (Space)':'Ván mới (Space)')+'</button></div>';
+  else if(q.state==='end')h+='<div class="empty endmsg">'+esc(q.msg)+'</div>'+(isPre?'':replayHTML(q))+'<div class="row" style="margin-top:12px"><button type="button" class="btn go" id="trNext">'+(q.review?'Câu ôn tiếp (Space)':'Ván mới (Space)')+'</button></div>';
   else{
     const tried=q.tried||[],miss=q.state==='miss';
     h+='<p class="trq">'+(q.state==='ask'?'Tới lượt bạn'+(isPre?'':' trên '+STN[q.v.street])+'. Chọn hành động:':miss?'Chưa đúng. Chọn lại một hành động khác:':'Bạn đã chọn:')+'</p><div class="acts">'+q.items.map((it,k)=>{const was=tried.includes(k),dis=q.state==='fb'||was;
@@ -1937,6 +1959,7 @@ $('#trGame').addEventListener('click',e=>{const b=e.target.closest('button');if(
   else if(b.id==='trSkip')trNew();
   else if(b.id==='revForce')trNewRev(true);
   else if(b.id==='trSolve')trainSolve();
+  else if(b.dataset.rp!==undefined){const q=tr.q,l=q&&q.log[+b.dataset.rp];if(l&&l.at){if(q.cards){sv.cell=comboCell(q.cards[0],q.cards[1]);sv.pin=sv.cell;}go(l.at);showView('flop');try{location.hash='flop';}catch(_){}}}
   else if(b.id==='trChart'){const q=tr.q;
     if(q.type==='pre'){pre.hero=q.H;pre.sit=q.s;pre.cell=q.cell;renderPre();showView('preflop');}
     else{sv.cell=comboCell(q.cards[0],q.cards[1]);sv.pin=sv.cell;go(q.v.path);showView('flop');}}});
