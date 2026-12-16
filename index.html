@@ -25,6 +25,7 @@ h1,h2,h3{font-family:var(--disp);font-weight:600;letter-spacing:.02em;margin:0;t
 </style>
 </head>
 <body>
+<script>try{if((localStorage.getItem('gtolab.theme')||'lt')==='lt')document.body.classList.add('lt');}catch(_){document.body.classList.add('lt');}</script>
 
 <style>
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:12px 20px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#131a24,#0e131a)}
@@ -59,6 +60,7 @@ main{padding:16px 20px 28px;max-width:1500px;margin:0 auto}
 <header class="top">
   <div class="brand"><h1>Phòng lab <b>GTO</b> 8-max</h1></div>
   <div class="fmt"><span class="lbl">Loại bàn</span><div class="seg" id="fmtSeg"><button type="button" data-f="str" aria-pressed="true">200bb + Straddle</button><button type="button" data-f="std" aria-pressed="false">100bb</button><button type="button" data-f="d150" aria-pressed="false">150bb</button><button type="button" data-f="d250" aria-pressed="false">250bb</button><button type="button" data-f="d300" aria-pressed="false">300bb</button></div></div>
+  <div class="fmt"><span class="lbl">Giao diện</span><div class="seg" id="thSeg"><button type="button" data-th="lt">Sáng</button><button type="button" data-th="dk">Tối</button></div></div>
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-preflop" aria-selected="true" data-view="preflop">Preflop</button>
     <button role="tab" id="tab-flop" aria-selected="false" data-view="flop">Giải flop</button>
@@ -515,6 +517,74 @@ details[open] summary{margin-bottom:8px;color:var(--ink)}
 </section>
 </main>
 
+<style id="theme3d">
+/* ===== hiệu ứng 3D dùng chung cho cả hai giao diện ===== */
+.panel{box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 14px 30px -18px rgba(0,0,0,.65),0 2px 6px rgba(0,0,0,.25)}
+.table{transform:perspective(1100px) rotateX(13deg);transform-origin:50% 60%;margin-bottom:14px}
+.table .felt{border:9px solid #5a3a22;background:radial-gradient(ellipse at 50% 30%,#2bb38f 0%,var(--felt) 45%,var(--felt2) 100%);box-shadow:0 0 0 2px #2c1b0f,0 0 0 5px #8a5a33,0 22px 34px -8px rgba(0,0,0,.55),inset 0 0 0 2px rgba(255,255,255,.08),inset 0 -18px 40px rgba(0,0,0,.35)}
+.seat{box-shadow:0 4px 0 rgba(0,0,0,.35),0 8px 14px -6px rgba(0,0,0,.5);transition:transform .15s ease}
+.seat:hover{transform:translate(-50%,-56%)}
+.seat.hero{box-shadow:0 4px 0 #a86f0e,0 10px 18px -6px rgba(233,180,76,.55)}
+.dealer{box-shadow:0 3px 0 #b9b2a0,0 5px 8px rgba(0,0,0,.45)}
+.bub{box-shadow:0 3px 0 rgba(0,0,0,.25),0 6px 12px rgba(0,0,0,.4)}
+.act{box-shadow:0 5px 0 rgba(0,0,0,.28),0 12px 20px -10px rgba(0,0,0,.55);background-image:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 55%)!important}
+.act:not(:disabled):hover{transform:translateY(-3px);box-shadow:0 8px 0 rgba(0,0,0,.28),0 16px 24px -10px rgba(0,0,0,.55)}
+.act:not(:disabled):active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.28),0 4px 8px -4px rgba(0,0,0,.5)}
+.btn{box-shadow:0 3px 0 rgba(0,0,0,.22),0 6px 12px -6px rgba(0,0,0,.4);transition:transform .1s ease,box-shadow .1s ease}
+.btn:not(:disabled):active{transform:translateY(3px);box-shadow:0 0 0 rgba(0,0,0,.2)}
+.btn.go{box-shadow:0 4px 0 #a86f0e,0 10px 18px -8px rgba(233,180,76,.7);background-image:linear-gradient(180deg,rgba(255,255,255,.25),rgba(255,255,255,0))}
+.tabs button[aria-selected="true"]{box-shadow:0 3px 0 #a86f0e;background-image:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,0))}
+.cd{background:linear-gradient(160deg,#ffffff,#ece6d6);box-shadow:0 2px 0 #c9c1ac,0 3px 6px rgba(0,0,0,.3)}
+.cd.big{box-shadow:0 3px 0 #c9c1ac,0 10px 18px -4px rgba(0,0,0,.45)}
+.board.hero{perspective:700px}
+.board.hero .cd.big{transition:transform .25s ease;box-shadow:0 0 0 2px var(--gold),0 4px 0 #c9c1ac,0 14px 24px -6px rgba(0,0,0,.5)}
+.board.hero .cd.big:nth-child(1){transform:rotate(-4deg)}.board.hero .cd.big:nth-child(2){transform:rotate(4deg) translateY(2px)}
+.board.hero:hover .cd.big:nth-child(1){transform:rotateY(14deg) rotate(-6deg) translateY(-4px)}.board.hero:hover .cd.big:nth-child(2){transform:rotateY(-14deg) rotate(6deg) translateY(-4px)}
+.cell{box-shadow:inset 0 -2px 0 rgba(0,0,0,.18);transition:transform .12s ease,box-shadow .12s ease}
+.cell:not(.off):hover,.cell.sel{transform:scale(1.18);box-shadow:0 8px 16px rgba(0,0,0,.45);z-index:3;border-radius:4px}
+.bestpill{box-shadow:0 4px 0 rgba(0,0,0,.25),0 12px 22px -10px rgba(0,0,0,.5);background-image:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,0))!important}
+.fbar,.prog,.evt,.sb,.ovr .bar{box-shadow:inset 0 2px 3px rgba(0,0,0,.25)}
+.picker button{box-shadow:0 2px 0 rgba(0,0,0,.2)}.picker button:active{transform:translateY(2px);box-shadow:none}
+.tile,.find,.fb,.oppbox,.replay{box-shadow:0 10px 22px -14px rgba(0,0,0,.6)}
+.streets button.cur{box-shadow:inset 0 -3px 0 var(--gold),0 6px 14px -8px rgba(233,180,76,.6)}
+@media (prefers-reduced-motion:reduce){.table{transform:none}.cell:not(.off):hover,.cell.sel{transform:none}}
+@media (max-width:760px){.table{transform:perspective(900px) rotateX(9deg)}}
+/* ===== giao diện SÁNG ===== */
+body.lt{--bg:#eef3f9;--panel:#ffffff;--panel2:#f4f7fb;--line:#d5dde8;--ink:#152132;--mute:#5b6a7d;--void:#e5ebf2;--felt:#1c9c79;--felt2:#0f6e55;--gold:#e0a12a;color-scheme:light;
+  background:radial-gradient(1200px 500px at 15% -10%,#dff3ff 0%,transparent 60%),radial-gradient(900px 500px at 100% 0%,#fff3d9 0%,transparent 55%),#eef3f9}
+body.lt .top{background:linear-gradient(180deg,#ffffff,#f3f7fc);box-shadow:0 6px 18px -12px rgba(20,40,80,.35)}
+body.lt .brand h1 b{color:#c9850f}
+body.lt .lbl{color:#55657a}
+body.lt .panel{box-shadow:0 1px 0 #fff inset,0 16px 32px -20px rgba(20,45,90,.35),0 2px 6px rgba(20,45,90,.08)}
+body.lt .panel.best{border-color:#e0a12a;box-shadow:0 0 0 1px rgba(224,161,42,.3),0 16px 32px -20px rgba(150,100,10,.45)}
+body.lt .panel.best .lbl{color:#b5780c}
+body.lt .seg button[aria-pressed="true"],body.lt .chip[aria-pressed="true"],body.lt .path button.cur{background:#152132;color:#fff;border-color:#152132}
+body.lt .tabs button[aria-selected="true"]{color:#2a1c02}
+body.lt .seat{background:#fff;color:#4a5869;box-shadow:0 4px 0 #c3ccd8,0 8px 14px -6px rgba(20,40,80,.35)}
+body.lt .seat.hero{background:var(--gold);color:#2a1c02;box-shadow:0 4px 0 #a86f0e,0 10px 18px -6px rgba(224,161,42,.6)}
+body.lt .seat.vill{background:#ffe6dd;border-color:#e4623c;color:#8a2a14}
+body.lt .seat.vill2{background:#dcecff;border-color:#3b82f6;color:#1e3a8a}
+body.lt .sitgroup .lbl.mwl{color:#2563eb}
+body.lt .tip{background:#152132;color:#f8fafc}
+body.lt .err{background:#fdecee;border-color:#e11d48;color:#8a1530}
+body.lt .btn.stop{color:#c2410c}
+body.lt .evr em{color:#c62828}
+body.lt .act.big.wrong::after{background:rgba(255,255,255,.55)}
+body.lt .act.big.wrong b,body.lt .act.big.wrong em{color:#3b1111}
+body.lt .cell.off b{color:#9aa7b8}
+body.lt .cell{box-shadow:inset 0 -2px 0 rgba(20,40,80,.12)}
+body.lt .cell:not(.off):hover,body.lt .cell.sel{box-shadow:0 8px 16px rgba(20,40,80,.35);outline-color:#152132}
+body.lt .fbar,body.lt .prog,body.lt .evt,body.lt .sb,body.lt .ovr .bar{box-shadow:inset 0 2px 3px rgba(20,40,80,.15)}
+body.lt .btn{box-shadow:0 3px 0 #c9d2de,0 6px 12px -6px rgba(20,40,80,.3)}
+body.lt .btn.go{color:#2a1c02;box-shadow:0 4px 0 #a86f0e,0 10px 18px -8px rgba(224,161,42,.7)}
+body.lt .act{box-shadow:0 5px 0 rgba(20,30,50,.25),0 12px 20px -10px rgba(20,40,80,.45)}
+body.lt .tile,body.lt .find,body.lt .fb,body.lt .oppbox,body.lt .replay{box-shadow:0 10px 22px -14px rgba(20,40,80,.35)}
+body.lt .streak b{color:#e8701a}
+body.lt .bigscore b{color:#c9850f}
+body.lt .picker .dead{color:#a8b3c2}
+body.lt .ovr .ex b{color:#152132}
+body.lt .rpa b,body.lt .hdesc b{color:#b5780c}
+</style>
 <script>
 /* ---------- range preflop 8-max, 100bb ---------- */
 const RK='AKQJT98765432';
@@ -1058,6 +1128,10 @@ if(typeof module!=='undefined'){module.exports=SolverCore;Object.assign(module.e
 'use strict';
 const BUILD='12/12/2026 18:02';
 const $=s=>document.querySelector(s);
+/* ---------- giao diện sáng / tối (nhớ lựa chọn) ---------- */
+function applyTheme(t){document.body.classList.toggle('lt',t==='lt');document.querySelectorAll('#thSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.th===t));try{localStorage.setItem('gtolab.theme',t);}catch(_){}}
+{let t='lt';try{t=localStorage.getItem('gtolab.theme')||'lt';}catch(_){}applyTheme(t);}
+document.getElementById('thSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)applyTheme(b.dataset.th);});
 const SUIT_SYM=['♣','♦','♥','♠'],SUIT_CLS=['c','d','h','s'],RANK_CH='23456789TJQKA';
 const COL={f:'var(--fold)',p:'var(--call)',b1:'var(--b1)',b2:'var(--b2)',b3:'var(--b3)',b4:'var(--b4)',rng:'#c79a3e'};
 const fmt=(x,d)=>{const m=Math.pow(10,d===undefined?1:d);return String(Math.round(x*m)/m);};
