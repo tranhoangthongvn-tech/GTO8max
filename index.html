@@ -6,7 +6,7 @@
 <title>Phòng lab GTO 8-max</title>
 <meta name="claude:search" content="Công cụ học poker GTO cho bàn 8-max, stack 200bb có straddle bắt buộc hoặc 100bb thường. Xem chart preflop theo từng vị trí, giải flop bất kỳ giữa hai vị trí bằng solver CFR chạy ngay trong trình duyệt, duyệt tiếp turn và river với mọi lá bài, và luyện tập tình huống có chấm điểm theo tần suất và EV. Giao diện tối, bàn poker hình oval, lưới 13×13 tô màu theo hành động. Còn gọi là poker solver, GTO trainer, range viewer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Saira+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Saira+Condensed:wght@500;600;700&family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* Một thế giới duy nhất: phòng lab ban đêm. Bố cục 3 cột: điều khiển | lưới 13×13 | chi tiết. */
 :root{color-scheme:dark;--bg:#0e131a;--panel:#151c26;--panel2:#1c2531;--line:#334155;--ink:#f1f5f9;--mute:#9ba8b9;--felt:#135a50;--felt2:#0d4039;--gold:#e9b44c;
@@ -549,49 +549,101 @@ details[open] summary{margin-bottom:8px;color:var(--ink)}
 .streets button.cur{box-shadow:inset 0 -3px 0 var(--gold),0 6px 14px -8px rgba(233,180,76,.6)}
 @media (prefers-reduced-motion:reduce){.table{transform:none}.cell:not(.off):hover,.cell.sel{transform:none}}
 @media (max-width:760px){.table{transform:perspective(900px) rotateX(9deg)}}
-/* ===== giao diện SÁNG ===== */
-body.lt{--bg:#eef3f9;--panel:#ffffff;--panel2:#f4f7fb;--line:#d5dde8;--ink:#152132;--mute:#5b6a7d;--void:#e5ebf2;--felt:#1c9c79;--felt2:#0f6e55;--gold:#e0a12a;color-scheme:light;
-  background:radial-gradient(1200px 500px at 15% -10%,#dff3ff 0%,transparent 60%),radial-gradient(900px 500px at 100% 0%,#fff3d9 0%,transparent 55%),#eef3f9}
-body.lt .top{background:linear-gradient(180deg,#ffffff,#f3f7fc);box-shadow:0 6px 18px -12px rgba(20,40,80,.35)}
-body.lt .brand h1 b{color:#c9850f}
-body.lt .lbl{color:#55657a}
-body.lt .panel{box-shadow:0 1px 0 #fff inset,0 16px 32px -20px rgba(20,45,90,.35),0 2px 6px rgba(20,45,90,.08)}
-body.lt .panel.best{border-color:#e0a12a;box-shadow:0 0 0 1px rgba(224,161,42,.3),0 16px 32px -20px rgba(150,100,10,.45)}
-body.lt .panel.best .lbl{color:#b5780c}
-body.lt .seg button[aria-pressed="true"],body.lt .chip[aria-pressed="true"],body.lt .path button.cur{background:#152132;color:#fff;border-color:#152132}
-body.lt .tabs button[aria-selected="true"]{color:#2a1c02}
-body.lt .seat{background:#fff;color:#4a5869;box-shadow:0 4px 0 #c3ccd8,0 8px 14px -6px rgba(20,40,80,.35)}
-body.lt .seat.hero{background:var(--gold);color:#2a1c02;box-shadow:0 4px 0 #a86f0e,0 10px 18px -6px rgba(224,161,42,.6)}
-body.lt .seat.vill{background:#ffe6dd;border-color:#e4623c;color:#8a2a14}
-body.lt .seat.vill2{background:#dcecff;border-color:#3b82f6;color:#1e3a8a}
-body.lt .sitgroup .lbl.mwl{color:#2563eb}
-body.lt .tip{background:#152132;color:#f8fafc}
-body.lt .err{background:#fdecee;border-color:#e11d48;color:#8a1530}
-body.lt .btn.stop{color:#c2410c}
-body.lt .evr em{color:#c62828}
-body.lt .act.big.wrong::after{background:rgba(255,255,255,.55)}
-body.lt .act.big.wrong b,body.lt .act.big.wrong em{color:#3b1111}
-body.lt{--fold:#3f78c8;--call:#2ea463;--b1:#f39a3d;--b2:#e2582f;--b3:#c42a4f;--b4:#8e2a6c}
-body.lt .cell{background:#dde4ee}
-body.lt .cell b{background:rgba(21,33,50,.62);color:#fff;text-shadow:none;padding:1px 3px 2px;border-radius:3px;left:5%;top:6%}
-body.lt .cell small{text-shadow:0 0 2px rgba(0,0,0,.9),0 1px 1px rgba(0,0,0,.8)}
-body.lt .cell.off b{background:none;color:#a3afbf;padding:0}
-body.lt .evr{grid-template-columns:minmax(0,1.7fr) minmax(0,1.3fr) 46px 62px}
-body.lt .picker button{background:#f4efe3;box-shadow:0 2px 0 #d7cfbd}
-body.lt .picker button.on{background:var(--gold)}
-body.lt #runTxt{color:#4a5869}
-body.lt .cell{box-shadow:inset 0 -2px 0 rgba(20,40,80,.12)}
-body.lt .cell:not(.off):hover,body.lt .cell.sel{box-shadow:0 8px 16px rgba(20,40,80,.35);outline-color:#152132}
-body.lt .fbar,body.lt .prog,body.lt .evt,body.lt .sb,body.lt .ovr .bar{box-shadow:inset 0 2px 3px rgba(20,40,80,.15)}
-body.lt .btn{box-shadow:0 3px 0 #c9d2de,0 6px 12px -6px rgba(20,40,80,.3)}
-body.lt .btn.go{color:#2a1c02;box-shadow:0 4px 0 #a86f0e,0 10px 18px -8px rgba(224,161,42,.7)}
-body.lt .act{box-shadow:0 5px 0 rgba(20,30,50,.25),0 12px 20px -10px rgba(20,40,80,.45)}
-body.lt .tile,body.lt .find,body.lt .fb,body.lt .oppbox,body.lt .replay{box-shadow:0 10px 22px -14px rgba(20,40,80,.35)}
-body.lt .streak b{color:#e8701a}
-body.lt .bigscore b{color:#c9850f}
-body.lt .picker .dead{color:#a8b3c2}
-body.lt .ovr .ex b{color:#152132}
-body.lt .rpa b,body.lt .hdesc b{color:#b5780c}
+/* ===== giao diện SÁNG: phong cách đồ chơi, khối phẳng có đáy dày, màu kẹo ===== */
+body.lt{--bg:#f4f7fd;--panel:#ffffff;--panel2:#f4f7fd;--line:#e3e8f1;--ink:#1f2a44;--mute:#6b7a94;--void:#eef1f7;--gold:#ffc83d;
+  --fold:#5b8def;--call:#3ccf7a;--b1:#ffb02e;--b2:#ff7a45;--b3:#ff4f7b;--b4:#8f5cff;--felt:#3ccf7a;--felt2:#22a85e;
+  --disp:'Baloo 2','Nunito',system-ui,sans-serif;--body:'Nunito',system-ui,sans-serif;color-scheme:light;background:#f4f7fd;font-weight:600}
+body.lt h1,body.lt h2,body.lt h3{letter-spacing:0;font-weight:800}
+/* đầu trang */
+body.lt .top{background:#fff;border-bottom:2px solid #e8ecf3;box-shadow:none}
+body.lt .brand h1{color:#1f2a44}body.lt .brand h1 b{color:#ff4f7b}
+body.lt .lbl{text-transform:none;letter-spacing:0;font:800 15px/1.25 var(--disp);color:#1f2a44}
+body.lt .top .fmt .lbl{font-size:13px;color:#6b7a94}
+body.lt .stepn{background:#4aa3ff;color:#fff;width:22px;height:22px;font:800 13px/1 var(--disp)}
+body.lt .note{color:#6b7a94}body.lt .note b{color:#1f2a44}
+/* tab, nút gạt, chip */
+body.lt .tabs{background:#fff;border:2px solid #e3e8f1;border-radius:16px;padding:4px;gap:4px}
+body.lt .tabs button{border-radius:12px;color:#6b7a94;font:800 16px/1 var(--disp);letter-spacing:0;text-transform:none;padding:9px 18px}
+body.lt .tabs button:hover{color:#1f2a44;background:#f4f7fd}
+body.lt .tabs button[aria-selected="true"]{background:#ffc83d;color:#3a2a00;box-shadow:0 3px 0 #d49b00;background-image:none}
+body.lt .seg{background:#eef2f8;border:0;border-radius:12px;padding:3px}
+body.lt .seg button{border-radius:10px;color:#6b7a94;font:800 14px/1.2 var(--disp);letter-spacing:0}
+body.lt .seg button[aria-pressed="true"]{background:#fff;color:#1f2a44;box-shadow:0 2px 0 #d5dce8}
+body.lt .chip,body.lt .path button{background:#fff;border:2px solid #e3e8f1;color:#1f2a44;font:700 14px/1.2 var(--disp);letter-spacing:0;box-shadow:0 2px 0 #e3e8f1}
+body.lt .chip[aria-pressed="true"],body.lt .path button.cur{background:#4aa3ff;border-color:#3b8be0;color:#fff;box-shadow:0 3px 0 #2f78c7}
+body.lt .path span{color:#b3bccb}
+/* khối */
+body.lt .panel{background:#fff;border:2px solid #e8ecf3;border-radius:20px;box-shadow:0 4px 0 #e3e8f1}
+body.lt .panel.best{border-color:#ffd666;box-shadow:0 4px 0 #ffe08a}
+body.lt .panel.best .lbl{color:#b07a00}
+body.lt .bestpill{border-radius:14px;color:#1f2a44;text-shadow:none;font:800 26px/1.1 var(--disp);letter-spacing:0;text-transform:none;background-image:none!important;box-shadow:0 4px 0 rgba(31,42,68,.15)}
+body.lt .tile,body.lt .find,body.lt .replay,body.lt .oppbox{background:#fff;border:2px solid #e8ecf3;border-radius:18px;box-shadow:0 4px 0 #e3e8f1}
+body.lt .oppbox{border-left:6px solid #ff7a45}
+body.lt .fb{background:#fff;border-width:3px;border-radius:18px;box-shadow:none}
+body.lt .empty{border:2px dashed #d5dce8;border-radius:14px;color:#6b7a94}
+body.lt .err{background:#fff0f1;border:2px solid #ffb3ba;border-radius:12px;color:#b4232f}
+body.lt .fixnote{background:#fff7da;border:2px dashed #ffd666;border-radius:12px;color:#1f2a44}
+body.lt .tip{background:#1f2a44;color:#fff;border-radius:12px;font-weight:600}
+body.lt details summary{color:#6b7a94;font:800 14px/1.3 var(--disp);letter-spacing:0;text-transform:none}
+body.lt .fld span{color:#6b7a94;font-weight:700}
+body.lt .fld input,body.lt .fld select,body.lt textarea{background:#f4f7fd;border:2px solid #e3e8f1;border-radius:10px}
+/* nút */
+body.lt .btn{background:#fff;border:2px solid #e3e8f1;border-radius:12px;color:#1f2a44;font:800 15px/1.1 var(--disp);letter-spacing:0;text-transform:none;box-shadow:0 3px 0 #d5dce8}
+body.lt .btn:hover{border-color:#cdd5e2}
+body.lt .btn.go{background:#3ccf7a;border-color:#2fb466;color:#fff;box-shadow:0 4px 0 #239a55;background-image:none;font-size:19px}
+body.lt .btn.stop{color:#e5484d;border-color:#ffd0d2}
+body.lt .act{color:#1f2a44;border-radius:14px;box-shadow:0 5px 0 rgba(31,42,68,.2);background-image:none!important}
+body.lt .act:not(:disabled):hover{box-shadow:0 8px 0 rgba(31,42,68,.2)}
+body.lt .act:not(:disabled):active{box-shadow:0 1px 0 rgba(31,42,68,.2)}
+body.lt .act b{font:800 17px/1.15 var(--disp);letter-spacing:0}body.lt .act.big b{font-size:22px}
+body.lt .act span{font-weight:700}
+body.lt .act.big.wrong::after{background:rgba(255,255,255,.6)}
+body.lt .act.big.right{box-shadow:0 0 0 3px #1f2a44 inset,0 5px 0 rgba(31,42,68,.2)}
+/* bàn */
+body.lt .table .felt{border:9px solid #c98a4b;background:radial-gradient(ellipse at 50% 30%,#5fe0a0,#3ccf7a 50%,#22a85e);box-shadow:0 0 0 3px #a86c35,0 8px 0 #8e5a2a,inset 0 -10px 24px rgba(0,0,0,.12)}
+body.lt .table .mid{color:#eafff3}body.lt .table .mid b{color:#fff}
+body.lt .seat{background:#fff;border:2px solid #e3e8f1;color:#51607a;border-radius:12px;font:800 14px/1 var(--disp);letter-spacing:0;box-shadow:0 3px 0 #d5dce8}
+body.lt .seat.hero{background:#ffc83d;border-color:#e0a400;color:#3a2a00;box-shadow:0 3px 0 #d49b00}
+body.lt .seat.vill{background:#ffe1e8;border-color:#ff4f7b;color:#9b1238;box-shadow:0 3px 0 #ffb3c4}
+body.lt .seat.vill2{background:#dff0ff;border-color:#4aa3ff;color:#0b4f91;box-shadow:0 3px 0 #b5dafc}
+body.lt .bub{font-family:var(--disp);font-weight:800;box-shadow:0 3px 0 rgba(31,42,68,.18)}
+body.lt .sitgroup .lbl.mwl{color:#4aa3ff}
+/* lưới 13×13 */
+body.lt .grid{gap:3px}
+body.lt .cell{background:#eef1f7;border-radius:6px;box-shadow:none}
+body.lt .cell b{color:#1f2a44;text-shadow:0 1px 0 rgba(255,255,255,.55);background:none;padding:0;font-weight:800}
+body.lt .cell small{color:#1f2a44;text-shadow:0 1px 0 rgba(255,255,255,.55);font-weight:800}
+body.lt .cell.off b{color:#b3bccb;text-shadow:none}
+body.lt .cell:not(.off):hover,body.lt .cell.sel{outline:3px solid #1f2a44;outline-offset:-3px;box-shadow:0 5px 0 rgba(31,42,68,.2)}
+body.lt .fbar,body.lt .prog,body.lt .evt,body.lt .sb,body.lt .ovr .bar{box-shadow:none;border-radius:8px}
+body.lt .fbar div,body.lt .ovr .bar i{color:#1f2a44;text-shadow:none;font-weight:800}
+body.lt .legend{color:#6b7a94}
+/* lá bài, lưới chọn lá */
+body.lt .cd{background:#fff;border:1.5px solid #e3e8f1;box-shadow:0 2px 0 #dfe5ee}
+body.lt .cd.big{box-shadow:0 4px 0 #dfe5ee}
+body.lt .board.hero .cd.big{box-shadow:0 0 0 3px #ffc83d,0 5px 0 #e0a400}
+body.lt .picker button{background:#fff;border:1.5px solid #e3e8f1;box-shadow:0 2px 0 #e3e8f1}
+body.lt .picker button.on{background:#ffc83d;border-color:#e0a400;box-shadow:0 2px 0 #d49b00}
+body.lt .picker .dead{background:#eef1f7;color:#c0c8d6}
+/* số liệu */
+body.lt .stat div,body.lt .rng{background:#f4f7fd;border:0;border-radius:12px}
+body.lt .rng{background:#fff7da}
+body.lt .streets button{background:#fff;border:2px solid #e3e8f1;border-radius:14px;box-shadow:0 3px 0 #e3e8f1}
+body.lt .streets button b{font:800 18px/1 var(--disp);letter-spacing:0;text-transform:none}
+body.lt .streets button.cur{border-color:#ffc83d;box-shadow:0 3px 0 #ffc83d}
+body.lt .stbar span{text-transform:capitalize!important;background:#fff;border:2px solid #e3e8f1;border-radius:10px;font:800 13px/1.2 var(--disp);letter-spacing:0;text-transform:none}
+body.lt .stbar span.done{border-color:#3ccf7a;color:#1f2a44}body.lt .stbar span.on{background:#ffc83d;border-color:#e0a400;color:#3a2a00}
+body.lt .streak{background:#fff3e6;border-radius:12px}body.lt .streak b{color:#ff7a45}
+body.lt .bigscore b{color:#ff7a45}
+body.lt .evr em{color:#e5484d}body.lt .evr.best b,body.lt .evr.best em{color:#22a85e}body.lt .evr.best .evt{box-shadow:0 0 0 2px #3ccf7a}
+body.lt .ovr{border-top:2px solid #f0f3f8}body.lt .ovr:hover{background:#f4f7fd}body.lt .ovr.on{background:#fff7da;box-shadow:inset 4px 0 0 #ffc83d}
+body.lt .ovr .ex b,body.lt .rphead b{color:#1f2a44}
+body.lt .clsr .sb{background:#eef1f7}
+body.lt .rpa{background:#fff;border:2px solid #e3e8f1;border-radius:10px;font:800 14px/1.2 var(--disp);letter-spacing:0}
+body.lt .hdesc{color:#1f2a44}body.lt .hdesc b{color:#ff7a45}
+body.lt .dchart{--series:#4aa3ff}body.lt .mrow .bar i{background:#4aa3ff}
+body.lt .dtab th{text-transform:none;letter-spacing:0;font:800 13px/1.2 var(--disp)}
+body.lt #runTxt{color:#6b7a94}
 </style>
 <script>
 /* ---------- range preflop 8-max, 100bb ---------- */
