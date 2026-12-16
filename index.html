@@ -571,7 +571,15 @@ body.lt .btn.stop{color:#c2410c}
 body.lt .evr em{color:#c62828}
 body.lt .act.big.wrong::after{background:rgba(255,255,255,.55)}
 body.lt .act.big.wrong b,body.lt .act.big.wrong em{color:#3b1111}
-body.lt .cell.off b{color:#9aa7b8}
+body.lt{--fold:#3f78c8;--call:#2ea463;--b1:#f39a3d;--b2:#e2582f;--b3:#c42a4f;--b4:#8e2a6c}
+body.lt .cell{background:#dde4ee}
+body.lt .cell b{background:rgba(21,33,50,.62);color:#fff;text-shadow:none;padding:1px 3px 2px;border-radius:3px;left:5%;top:6%}
+body.lt .cell small{text-shadow:0 0 2px rgba(0,0,0,.9),0 1px 1px rgba(0,0,0,.8)}
+body.lt .cell.off b{background:none;color:#a3afbf;padding:0}
+body.lt .evr{grid-template-columns:minmax(0,1.7fr) minmax(0,1.3fr) 46px 62px}
+body.lt .picker button{background:#f4efe3;box-shadow:0 2px 0 #d7cfbd}
+body.lt .picker button.on{background:var(--gold)}
+body.lt #runTxt{color:#4a5869}
 body.lt .cell{box-shadow:inset 0 -2px 0 rgba(20,40,80,.12)}
 body.lt .cell:not(.off):hover,body.lt .cell.sel{box-shadow:0 8px 16px rgba(20,40,80,.35);outline-color:#152132}
 body.lt .fbar,body.lt .prog,body.lt .evt,body.lt .sb,body.lt .ovr .bar{box-shadow:inset 0 2px 3px rgba(20,40,80,.15)}
