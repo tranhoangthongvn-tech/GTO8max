@@ -6,7 +6,7 @@
 <title>Phòng lab GTO 8-max</title>
 <meta name="claude:search" content="Công cụ học poker GTO cho bàn 8-max, stack 200bb có straddle bắt buộc hoặc 100bb thường. Xem chart preflop theo từng vị trí, giải flop bất kỳ giữa hai vị trí bằng solver CFR chạy ngay trong trình duyệt, duyệt tiếp turn và river với mọi lá bài, và luyện tập tình huống có chấm điểm theo tần suất và EV. Giao diện tối, bàn poker hình oval, lưới 13×13 tô màu theo hành động. Còn gọi là poker solver, GTO trainer, range viewer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Saira+Condensed:wght@500;600;700&family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script>(function(){var F={lt:'family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800',dk:'family=Be+Vietnam+Pro:wght@400;500;600&family=Saira+Condensed:wght@500;600;700'};window.gtoFont=function(t){t=t==='dk'?'dk':'lt';if(document.getElementById('gf-'+t))return;var l=document.createElement('link');l.id='gf-'+t;l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?'+F[t]+'&family=JetBrains+Mono:wght@500;700&display=swap';document.head.appendChild(l);};var t='lt';try{t=localStorage.getItem('gtolab.theme')||'lt';}catch(e){}window.gtoFont(t);})();</script>
 <style>
 /* Một thế giới duy nhất: phòng lab ban đêm. Bố cục 3 cột: điều khiển | lưới 13×13 | chi tiết. */
 :root{color-scheme:dark;--bg:#0e131a;--panel:#151c26;--panel2:#1c2531;--line:#334155;--ink:#f1f5f9;--mute:#9ba8b9;--felt:#135a50;--felt2:#0d4039;--gold:#e9b44c;
@@ -415,7 +415,7 @@ details[open] summary{margin-bottom:8px;color:var(--ink)}
     </div>
     <div class="panel">
       <div class="lbl" style="margin-bottom:8px">Cách chấm điểm</div>
-      <p class="note"><b>Tốt nhất</b> (100 điểm): hành động GTO dùng nhiều nhất. <b>Đúng</b> (95): hành động GTO dùng từ 20% số lần. <b>Thiếu chính xác, Sai, Sai nặng</b>: hành động GTO hiếm khi hoặc không bao giờ dùng. Sau flop, mức phạt tính theo <b>EV bạn làm mất so với pot</b>: dưới 1,5% pot là thiếu chính xác, dưới 6% là sai, từ 6% là sai nặng. Preflop chưa có EV nên chấm theo tần suất trong chart.</p>
+      <p class="note"><b>Tốt nhất</b> (100 điểm): hành động GTO dùng nhiều nhất. <b>Đúng</b> (95): hành động GTO dùng từ 20% số lần. <b>Thiếu chính xác, Sai, Sai nặng</b>: hành động GTO hiếm khi hoặc không bao giờ dùng. Sau flop, mức phạt tính theo <b>EV bạn làm mất so với pot</b>: dưới 1,5% pot là thiếu chính xác (60 đến 80 điểm), dưới 6% là sai (20 đến 50), từ 6% là sai nặng (0 đến 15). Preflop chưa có EV nên chấm theo tần suất trong chart: hành động GTO hiếm khi dùng là thiếu chính xác (70), không bao giờ dùng là sai (35). Cả hai phần dùng chung một thang nên điểm trung bình so sánh được với nhau.</p>
       <p class="note" style="margin-top:8px"><b>Làm lại khi sai</b>: chọn sai thì đáp án chưa hiện, bạn được chọn lại hành động khác. Điểm chỉ tính cho lần chọn đầu tiên. Sau flop, khi bạn đã chọn đúng (hoặc xem đáp án), ván đi tiếp theo <b>nước đúng</b> tới turn và river, không dừng giữa chừng.</p>
       <p class="note" style="margin-top:8px"><b>Ôn lỗi sai</b>: ván bạn chọn sai được ghi lại nguyên vẹn (ghế, hand, board, diễn biến). Chế độ này đưa lại đúng ván đó cho tới khi bạn chọn đúng hai lần.</p>
       <p class="note" style="margin-top:8px">Dạng bài <b>Đối thủ bet, tôi xử lý</b>: nếu bạn đi trước, máy check hộ; đối thủ luôn bet; bạn quyết định fold, call hay raise. Nếu bạn raise, khung phía trên nút bấm cho biết đối thủ đáp lại thế nào theo GTO.</p>
@@ -545,7 +545,7 @@ details[open] summary{margin-bottom:8px;color:var(--ink)}
 .tile,.find,.fb,.oppbox,.replay{box-shadow:0 10px 22px -14px rgba(0,0,0,.6)}
 .streets button.cur{box-shadow:inset 0 -3px 0 var(--gold),0 6px 14px -8px rgba(233,180,76,.6)}
 @media (prefers-reduced-motion:reduce){.table{transform:none}.cell:not(.off):hover,.cell.sel{transform:none}}
-@media (max-width:760px){.table{transform:perspective(900px) rotateX(9deg)}}
+@media (max-width:760px){.table{transform:perspective(900px) rotateX(9deg)}body.lt .tabs[role=tablist] button{padding:9px 2px;font-size:14.5px}}
 /* ===== giao diện SÁNG: phong cách đồ chơi, khối phẳng có đáy dày, màu kẹo ===== */
 body.lt{--bg:#f4f7fd;--panel:#ffffff;--panel2:#f4f7fd;--line:#e3e8f1;--ink:#1f2a44;--mute:#6b7a94;--void:#eef1f7;--gold:#ffd97a;
   --fold:#a9c6f7;--call:#9fe3bd;--b1:#ffe08f;--b2:#ffbe9c;--b3:#ffa9c0;--b4:#cdb6ff;--felt:#a6e8cc;--felt2:#7fd6b2;
@@ -808,7 +808,14 @@ function pair(o){const r=parseRange(o.r),c=parseRange(o.c);for(let i=0;i<169;i++
 function rfi(p){const w=parseRange(RFI[FMT.rfi[p]]||'');return FMT.deep?deepRfi(w,FMT.deep):w;}
 function vsOpen(opener,resp){const ov=FMT.over[opener+'>'+resp],t=VS_OPEN[ov?ov[0]:FMT.resp[resp]];let o=t[ov?ov[1]:FMT.tier[opener]];if(!o)o=t.MP||{r:'',c:''};return pair(o);}
 function vs3bet(opener,tb){const t=VS_3BET[FMT.tier[opener]];return pair(t[postIdx(opener)>postIdx(tb)?'BL3':'IP3']);}
-function vs4bet(opener,tb){return pair(VS_4BET[postIdx(tb)<postIdx(opener)?'BL':'IP']);}
+// người open ở EP/MP 4-bet với range chặt hơn nhiều, nên người 3-bet đi tiếp ít hơn; CO, BTN, SB dùng bảng chung ở trên
+const VS_4BET_T={
+ EP:{IP:{r:'AA:0.5,KK:0.5,AKs:0.25',c:'AA:0.5,KK:0.5,QQ,JJ:0.5,AKs:0.75,AKo:0.5,AQs:0.25,A5s:0.25'},
+     BL:{r:'AA:0.5,KK:0.75,AKs:0.5,AKo:0.25',c:'AA:0.5,KK:0.25,QQ:0.75,JJ:0.25,AKs:0.5,AKo:0.5,AQs:0.25'}},
+ MP:{IP:{r:'AA:0.5,KK:0.75,QQ:0.25,AKs:0.5,AKo:0.25',c:'AA:0.5,KK:0.25,QQ:0.75,JJ:0.75,TT:0.25,AKs:0.5,AKo:0.5,AQs:0.5,KQs:0.25,A5s:0.25'},
+     BL:{r:'AA:0.5,KK,QQ:0.25,AKs:0.75,AKo:0.5',c:'AA:0.5,QQ:0.75,JJ:0.5,TT:0.25,AKs:0.25,AKo:0.5,AQs:0.5,KQs:0.25'}}
+};
+function vs4bet(opener,tb){const t=VS_4BET_T[FMT.tier[opener]]||VS_4BET;return pair(t[postIdx(tb)<postIdx(opener)?'BL':'IP']);}
 function squeezeVs(opener,hero){const t=SQUEEZE[FMT.resp[hero]]||SQUEEZE.IP;return pair(t[FMT.tier[opener]]||t.MP||t.CO||{r:'',c:''});}
 function squeezeSize(opener,hero){return openSize(opener)*(postIdx(hero)>postIdx(opener)?4:5);}
 function openerVsSqueeze(opener,sq){const t=VS_SQ_OPEN[FMT.tier[opener]]||VS_SQ_OPEN.CO;return pair(t[postIdx(opener)>postIdx(sq)?'BL3':'IP3']);}
@@ -1183,10 +1190,10 @@ if(typeof module!=='undefined'){module.exports=SolverCore;Object.assign(module.e
 <script>
 (function(){
 'use strict';
-const BUILD='17/12/2026 12:15';
+const BUILD='22/12/2026';
 const $=s=>document.querySelector(s);
 /* ---------- giao diện sáng / tối (nhớ lựa chọn) ---------- */
-function applyTheme(t){document.body.classList.toggle('lt',t==='lt');document.querySelectorAll('#thSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.th===t));try{localStorage.setItem('gtolab.theme',t);}catch(_){}}
+function applyTheme(t){if(window.gtoFont)window.gtoFont(t);document.body.classList.toggle('lt',t==='lt');document.querySelectorAll('#thSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.th===t));try{localStorage.setItem('gtolab.theme',t);}catch(_){}}
 {let t='lt';try{t=localStorage.getItem('gtolab.theme')||'lt';}catch(_){}applyTheme(t);}
 document.getElementById('thSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)applyTheme(b.dataset.th);});
 const SUIT_SYM=['♣','♦','♥','♠'],SUIT_CLS=['c','d','h','s'],RANK_CH='23456789TJQKA';
@@ -1399,7 +1406,7 @@ $('#preSits').addEventListener('click',e=>{const b=e.target.closest('.chip');if(
   else if(k==='sq')pre.sit={kind:'vssq',vs:pre.sit.vs,sq:v};
   else pre.sit={kind:k,vs:v};
   renderPre();});
-preCells=makeGrid($('#preGrid'),i=>{pre.cell=i;renderPreHand();});
+preCells=makeGrid($('#preGrid'),i=>{pre.cell=i;renderPreHand();},i=>{pre.cell=i;renderPreHand();mobNudge($('#preHand'));});
 
 /* ================= GIẢI FLOP ================= */
 const sv={picks:['BTN','BB'],type:'SRP',board:[card('Ks'),card('8h'),card('3d')],custom:null,sol:null,view:null,path:[],pin:null,mode:0,cell:cellIndex(0,1,true),worker:null,running:false,run:null};
@@ -1412,7 +1419,7 @@ const RKEY='gtolab.ranges.v1';let SAVED_R={};
 try{const o=JSON.parse(localStorage.getItem(RKEY)||'null');if(o&&typeof o==='object')SAVED_R=o;}catch(_){}
 function rSave(){try{localStorage.setItem(RKEY,JSON.stringify(SAVED_R));}catch(_){}}
 function pairId(){const a=sv.picks[0],b=sv.picks[1],O=getFormat().order,ia=O.indexOf(a),ib=O.indexOf(b);return getFormat().id+'|'+(ia<ib?a:b)+'|'+(ia<ib?b:a)+'|'+sv.type;}
-function scenarioChanged(){const cu=SAVED_R[pairId()];sv.custom=cu&&typeof cu.oop==='string'&&typeof cu.ip==='string'?cu:null;clearSol();stopWorker();const s=sc();$('#potIn').value=fmt(s.pot,2);$('#stackIn').value=fmt(s.stack,2);
+function scenarioChanged(){const cu=SAVED_R[pairId()];sv.custom=cu&&typeof cu.oop==='string'&&typeof cu.ip==='string'?cu:null;clearSol();stopWorker();const s=sc();$('#potIn').value=fmt(s.pot,2);$('#stackIn').value=fmt(s.stack,2);syncAcc();
   $('#oopTxt').value=rangeToString(s.rOOP);$('#ipTxt').value=rangeToString(s.rIP);renderSolSetup();renderSol();}
 function renderSolSetup(){
   const s=sc(),cls={},tag={};cls[s.ip]='hero';cls[s.oop]='vill';
@@ -1435,7 +1442,7 @@ function actMeta(node){const A=node.actions,agg=[];A.forEach((a,i)=>{if(a.k==='b
   const pas=[],fo=[];A.forEach((a,i)=>{if(a.k==='f'){col[i]=COL.f;fo.push(i);}else if(a.k==='x'||a.k==='c'){col[i]=COL.p;pas.push(i);}});
   return{col,order:agg.slice().reverse().concat(pas,fo)};}
 function eqColor(e){const t=Math.max(0,Math.min(1,e));return 'hsl('+(210-170*t)+' 62% '+(38+10*t)+'%)';}
-function clearSol(){sv.sol=null;sv.view=null;sv.path=[];sv.mode=0;sv.pin=null;pend={};if(typeof trSync==='function')setTimeout(trSync,0);}
+function clearSol(){$('#runBox').hidden=true;sv.sol=null;sv.view=null;sv.path=[];sv.mode=0;sv.pin=null;pend={};if(typeof trSync==='function')setTimeout(trSync,0);}
 let solView=null,reqId=0,pend={};
 function askView(path,cb,prog){if(!sv.worker||!sv.sol||!sv.sol.final){cb(null);return;}const id=++reqId;pend[id]={cb,prog};sv.worker.postMessage({type:'view',id,path,final:true,advance:false});}
 let _unused=0; // solView: dữ liệu ô đang hiển thị, dùng cho bảng chi tiết
@@ -1677,12 +1684,17 @@ function syncTreeUI(){ // ô tick overbet phản ánh hai ô bet turn và river;
 /* ---------- kho lời giải flop: bộ nhớ phiên + IndexedDB (nếu trình duyệt cho phép) + thư viện giải sẵn đi kèm trang ---------- */
 const store={mem:new Map(),meta:new Map(),db:null,dbChecked:false,lib:null,libReady:Promise.resolve(),dbReady:Promise.resolve()};
 function idbReq(name,mode,fn){return new Promise(res=>{if(!store.db){res(null);return;}try{const rq=fn(store.db.transaction(name,mode).objectStore(name));rq.onsuccess=()=>res(rq.result);rq.onerror=()=>res(null);}catch(_){res(null);}});}
-function storeInit(){
+// thư viện giải sẵn (vài MB) chỉ tải khi cần: mở tab Giải flop, Luyện tập, hoặc khi tra kho
+function storeInit(){storeInit2();}
+function libLoad(){if(store.libStarted)return store.libReady;store.libStarted=true;
   store.libReady=new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res();}};
     try{const el=document.createElement('script');el.src='library.js';el.async=true;
       el.onload=()=>{try{const L=window.GTO_LIB;if(L&&L.spots){store.lib=L.spots;for(const k in L.spots){const m=L.spots[k].meta;if(m&&m.key===k&&!store.meta.has(k))store.meta.set(k,m);}}}catch(_){}fin();renderStoreNote();};
       el.onerror=fin;document.head.appendChild(el);}catch(_){fin();}
-    setTimeout(fin,4000);});
+    setTimeout(fin,20000);});
+  return store.libReady;
+}
+function storeInit2(){
   store.dbReady=new Promise(res=>{let done=false;const fin=db=>{if(done)return;done=true;store.db=db||null;store.dbChecked=true;res();};
     try{const rq=indexedDB.open('gtolab',1);
       rq.onupgradeneeded=()=>{const d=rq.result;if(!d.objectStoreNames.contains('sol'))d.createObjectStore('sol');if(!d.objectStoreNames.contains('meta'))d.createObjectStore('meta');};
@@ -1692,7 +1704,7 @@ function storeInit(){
 }
 const entQ=e=>e&&e.meta?(e.meta.expl<=1.05?1e6:0)+e.meta.T*e.meta.R-e.meta.expl:-1;
 function storeGet(key){
-  return Promise.all([store.libReady,store.dbReady]).then(()=>{
+  return Promise.all([libLoad(),store.dbReady]).then(()=>{
     const lib=store.lib&&store.lib[key]?store.lib[key]:null;
     return(store.mem.has(key)?Promise.resolve(store.mem.get(key)):idbReq('sol','readonly',st=>st.get(key))).then(own=>{
       if(lib&&entQ(lib)>entQ(own)){if(!lib.un)lib.un={meta:lib.meta,snap:snapFromJSON(lib.snap)};return lib.un;}
@@ -1724,14 +1736,19 @@ function storeOffer(job,run,m){ // lưu lời giải vừa xong nếu nó tốt 
   let packed;try{packed=mapSnapSuits(packSnap(m.snap),job.cb.perm);}catch(_){return;}
   storePut(job.key,{meta,snap:packed});renderStoreNote();
 }
-function solve(force){
+function isPhone(){return!!((window.matchMedia&&matchMedia('(max-width:760px)').matches)||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||''));}
+// trần bộ nhớ cho cây giải: điện thoại tắt tab khi một trang dùng quá nhiều bộ nhớ, nên giữ thấp hơn nhiều so với máy tính
+function memCap(){let c=isPhone()?7e8:3.2e9;const dm=navigator.deviceMemory;if(dm>0)c=Math.min(c,dm*2.5e8);return Math.max(c,3e8);}
+function syncAcc(){const sel=$('#acc'),o=Array.from(sel.options).find(x=>x.value==='49x48');if(!o)return;const srp=sv.type==='SRP';o.disabled=srp;o.textContent='Đầy đủ · 49 × 48'+(srp?' (chỉ pot 3-bet, 4-bet)':'');if(srp&&sel.value==='49x48')sel.value=isPhone()?'9x6':'16x9';}
+function mobNudge(el){if(!el||!isPhone())return;const r=el.getBoundingClientRect();if(r.top>window.innerHeight-80||r.bottom<0)el.scrollIntoView({behavior:motionOK()?'smooth':'auto',block:'nearest'});}
+function solve(force){syncAcc();
   const s=sc(),err=$('#errBox');err.hidden=true;
   if(sv.board.length!==3||sv.board.includes(undefined)){err.textContent='Hãy chọn đủ 3 lá flop.';err.hidden=false;return;}
   const pot=parseFloat($('#potIn').value),stack=parseFloat($('#stackIn').value);
   if(!(pot>0)||!(stack>0)){err.textContent='Pot và stack phải là số dương.';err.hidden=false;return;}
   const acc=$('#acc').value.split('x').map(Number),tc=treeCfg(),donk=s.aggressor===s.oop||$('#donk').checked,target=parseFloat($('#tgt').value);
   const cb=canonBoard(sv.board),key=solKey({board:cb.board,pot,stack,bets:tc.bets,raises:tc.raises,donk,maxRaise:tc.maxRaise,rake:tc.rake,rakeCap:tc.rakeCap,rOOP:s.rOOP,rIP:s.rIP});
-  const cfg=Object.assign({board:sv.board.slice(),ranges:[toCombos(s.rOOP),toCombos(s.rIP)],pot,stack,T:acc[0],R:acc[1],donk,memLimit:3.2e9},tc);
+  const cfg=Object.assign({board:sv.board.slice(),ranges:[toCombos(s.rOOP),toCombos(s.rIP)],pot,stack,T:acc[0],R:acc[1],donk,memLimit:memCap()},tc);
   stopWorker();clearSol();
   const tok=sv.tok,job={key,cb,target,label:getFormat().id+' '+s.oop+' vs '+s.ip+' '+sv.type};sv.running=true;
   $('#stopBtn').hidden=false;$('#solveBtn').disabled=true;$('#solveBtn').textContent='Đang giải…';$('#runBox').hidden=false;$('#progBar').style.width='2%';$('#runTxt').textContent='Đang tìm trong kho lời giải đã lưu…';
@@ -1755,7 +1772,7 @@ function runEngine(cfg,job,ent){
       $('#runTxt').textContent='Vòng '+m.iter+' · '+(run.expl!=null?'exploitability '+fmt(run.expl,2)+'% pot · ':'')+fmt(m.ms/1000,0)+'s';
       if(tr.q&&tr.q.type==='needsol'&&!$('#view-train').hidden)renderTrain();
       if(m.update){if(!sv.sol)sv.sol={info:run.info,hands:run.hands,final:false};sv.sol.expl=m.expl;sv.sol.iter=m.iter;requestView();}}
-    else if(m.type==='done'){if(!sv.sol)sv.sol={info:run.info,hands:run.hands};sv.sol.final=true;sv.sol.expl=m.expl;sv.sol.iter=m.iter;sv.sol.cached=m.cached||null;sv.running=false;
+    else if(m.type==='done'){if(!$('#view-flop').hidden)setTimeout(()=>mobNudge($('#solTitle')),300);if(!sv.sol)sv.sol={info:run.info,hands:run.hands};sv.sol.final=true;sv.sol.expl=m.expl;sv.sol.iter=m.iter;sv.sol.cached=m.cached||null;sv.running=false;
       $('#progBar').style.width='100%';
       $('#runTxt').textContent=m.cached?'Dùng lời giải đã lưu'+(m.cached.lib?' (giải sẵn kèm trang)':'')+': mẫu '+m.cached.T+' × '+m.cached.R+' · exploitability '+fmt(m.expl,2)+'% pot · không phải giải lại':'Xong: '+m.iter+' vòng · exploitability '+fmt(m.expl,2)+'% pot · '+fmt(m.ms/1000,0)+'s';
       $('#stopBtn').hidden=true;$('#solveBtn').disabled=false;$('#solveBtn').textContent=m.cached?'Giải lại từ đầu':'Giải lại';
@@ -1774,7 +1791,7 @@ function runEngine(cfg,job,ent){
   else w.postMessage({type:'solve',cfg,maxIter:run.maxIter,every:10,target:run.target});
 }
 /* ---------- sự kiện ---------- */
-solCells=makeGrid($('#solGrid'),i=>{if(sv.pin==null){sv.cell=i;renderSolHand();}},i=>{sv.pin=sv.pin===i?null:i;sv.cell=i;renderSolHand();});
+solCells=makeGrid($('#solGrid'),i=>{if(sv.pin==null){sv.cell=i;renderSolHand();}},i=>{sv.pin=sv.pin===i?null:i;sv.cell=i;renderSolHand();mobNudge($('#bestBox'));});
 $('#potType').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.t!==sv.type){sv.type=b.dataset.t;scenarioChanged();}});
 $('#viewSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){sv.mode=+b.dataset.m;renderSol();}});
 $('#streets').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled)gotoStreet(+b.dataset.s);});
@@ -1825,11 +1842,14 @@ function revAdd(it){const old=REV.find(x=>x.sig===it.sig);if(old){old.ok=0;old.p
 function revDrop(it){const i=REV.indexOf(it);if(i>=0)REV.splice(i,1);if(tr.revCur===it)tr.revCur=null;revSave();revBadge();}
 function revResult(it,good){it.last=Date.now();if(good){it.ok=(it.ok||0)+1;if(it.ok>=2){revDrop(it);return'out';}revSave();return'half';}it.ok=0;revSave();return'stay';}
 // chấm điểm: preflop theo tần suất; sau flop theo tần suất và EV mất so với pot
-function grade(freq,top,loss,pot){
+function grade(freq,top,loss,pot){ // một thang cho cả preflop và sau flop: Tốt nhất 100, Đúng 95, Thiếu chính xác 60-80, Sai 20-50, Sai nặng 0-15
   if(freq>=top-1e-6)return{v:0,pts:100,loss:0};
   if(freq>=0.2)return{v:1,pts:95,loss:0};
-  if(loss===null)return freq>0.005?{v:2,pts:70,loss:0}:{v:3,pts:0,loss:0};
-  const L=Math.max(0,loss),lp=L/pot*100;return{v:lp<1.5?2:lp<6?3:4,pts:Math.max(0,Math.round(90-9*lp)),loss:L,lp};
+  if(loss===null)return freq>0.005?{v:2,pts:70,loss:0}:{v:3,pts:35,loss:0};
+  const L=Math.max(0,loss),lp=L/pot*100;
+  if(lp<1.5)return{v:2,pts:Math.round(80-lp*20/1.5),loss:L,lp};
+  if(lp<6)return{v:3,pts:Math.round(50-(lp-1.5)*30/4.5),loss:L,lp};
+  return{v:4,pts:Math.max(0,Math.round(15-(lp-6)*1.5)),loss:L,lp};
 }
 function trRecord(g,hand,spot,act){const s=tr.stats;s.n++;s.pts+=g.pts;s.loss+=g.loss||0;s.counts[g.v]++;
   if(g.v<=1){s.streak++;if(s.streak>s.best)s.best=s.streak;}else s.streak=0;
@@ -2063,7 +2083,7 @@ function oppHTML(o){
 function fbHTML(q,hasEv){
   const g=q.grade,v=VERD[g.v],it=q.items[q.choice],nTry=(q.tried||[]).length,fg=q.firstGrade||g;
   let h='<div class="fb v'+g.v+'" style="border-color:'+v.c+';--vc:'+v.c+'"><div class="fbhead"><span class="vbadge" style="background:'+v.c+'">'+v.t+'</span>'+(nTry>1?'<span>lần chọn thứ '+nTry+' · điểm đã ghi cho câu này: <b class="num">'+fg.pts+'</b> ('+VERD[fg.v].t.toLowerCase()+')</span>':'<b class="num pts">+'+g.pts+' điểm</b>')+
-    (hasEv?'<span class="num">EV mất '+fmt(g.loss||0,2)+'bb'+(g.lp!==undefined?' ('+fmt(g.lp,1)+'% pot)':'')+'</span>':'')+'</div>';
+    (hasEv?(()=>{const eg=nTry>1?fg:g;return'<span class="num">EV mất'+(nTry>1?' ở lần chọn đầu ':' ')+fmt(eg.loss||0,2)+'bb'+(eg.lp!==undefined?' ('+fmt(eg.lp,1)+'% pot)':'')+'</span>';})():'')+'</div>';
   h+='<p class="bestsub" style="margin:8px 0">Bạn chọn <b>'+esc(it.name)+'</b>, GTO chơi hành động này <b class="num">'+pc(it.freq)+'</b> số lần. Lời giải cho hand này:</p>'+bestHTML(q.items,hasEv);
   return h+'</div>';
 }
@@ -2166,7 +2186,7 @@ $('#trOpts').addEventListener('click',e=>{const b=e.target.closest('button');if(
 $('#trScore').addEventListener('click',e=>{if(e.target.closest('#trToStats')){showView('stats');try{location.hash='stats';}catch(_){ }return;}if(e.target.closest('#trReset')){tr.stats={n:0,pts:0,loss:0,counts:[0,0,0,0,0],streak:0,best:0};tr.hist=[];tr.lastAvg=0;trSave();renderScore();}});
 document.addEventListener('keydown',e=>{if($('#view-train').hidden||e.ctrlKey||e.metaKey||e.altKey)return;const tg=e.target.tagName;if(tg==='INPUT'||tg==='SELECT'||tg==='TEXTAREA')return;
   if(e.key>='1'&&e.key<='9'){trAnswer(+e.key-1);}
-  else if(e.key===' '||e.key==='Enter'){if(tr.q&&(tr.q.state==='fb'||tr.q.state==='end'||tr.q.state==='miss')){e.preventDefault();trNext();}}});
+  else if(e.key===' '||e.key==='Enter'){const ctl=e.target.closest&&e.target.closest('button,a,summary,label');if(ctl&&!(ctl.dataset&&ctl.dataset.k!==undefined))return;if(tr.q&&(tr.q.state==='fb'||tr.q.state==='end')){e.preventDefault();trNext();}}});
 function trSync(){ // gọi khi lời giải thay đổi (bắt đầu giải, giải xong, bị xoá)
   if(tr.mode==='pre'||(tr.mode==='rev'&&!(tr.revCur&&tr.revCur.m==='post')))return;renderTrOpts();
   if(!tr.q||tr.q.type!=='post'||!trPostReady()){if(trPostReady())trNew();else{tr.q={type:'needsol'};renderTrain();trAutoSolve();}}
@@ -2305,10 +2325,12 @@ $('#bkPaste').addEventListener('click',()=>{const t=$('#bkTxt').value.trim();if(
 logLoad();
 /* ---------- tab ---------- */
 let curView='preflop';
-function showView(v){if(v!=='flop'&&v!=='train'&&v!=='stats')v='preflop';curView=v;['preflop','flop','train','stats'].forEach(n=>{$('#view-'+n).hidden=n!==v;$('#tab-'+n).setAttribute('aria-selected',n===v);});
+function showView(v){if(v!=='flop'&&v!=='train'&&v!=='stats')v='preflop';if(v==='flop'||v==='train')libLoad();curView=v;['preflop','flop','train','stats'].forEach(n=>{$('#view-'+n).hidden=n!==v;$('#tab-'+n).setAttribute('aria-selected',n===v);});
   if(v==='train'){renderTrOpts();renderScore();if(!tr.q)trNew();else if(tr.mode!=='pre')trSync();}
   if(v==='stats')renderStats();}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;showView(b.dataset.view);try{location.hash=b.dataset.view;}catch(_){}});
+// bàn phím cho thanh tab: mũi tên trái/phải, Home, End
+document.querySelector('.tabs').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;const bs=Array.from(document.querySelectorAll('.tabs [role=tab]'));let i=bs.indexOf(document.activeElement);if(i<0)return;i=e.key==='Home'?0:e.key==='End'?bs.length-1:(i+(e.key==='ArrowRight'?1:-1)+bs.length)%bs.length;e.preventDefault();bs[i].focus();bs[i].click();});
 window.addEventListener('hashchange',()=>showView(location.hash.slice(1)));
 const MWNOTE=' Các tình huống <b>multiway</b> (pot ba người: squeeze, bị squeeze) cũng là chart tôi tự soạn theo nguyên tắc chung, chỉ có ở preflop; solver sau flop vẫn chỉ giải hai người.';
 function applyFormat(id,silent){
