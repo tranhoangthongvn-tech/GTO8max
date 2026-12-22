@@ -1,6 +1,6 @@
 function SolverCore(){
 'use strict';
-const ACT=0,FOLD=1,SHOW=2,CHANCE=3;
+const ACT=0,FOLD=1,SHOW=2,CHANCE=3,OFFW=1e-4;
 /* ---------- đánh giá bài 5-7 lá ---------- */
 const _rc=new Int8Array(13),_sm=new Int32Array(4),_sc=new Int8Array(4);
 function straightHi(m){for(let hi=12;hi>=4;hi--){if(((m>>(hi-4))&31)===31)return hi;}if((m&0x100F)===0x100F)return 3;return -1;}
@@ -70,7 +70,7 @@ function buildTree(){
     node.nA=node.actions.length;
     return node;
   }
-  root=action(cfg.board.length===4?1:0,0,0,cfg.stack,[0,0],0);
+  root=action(cfg.board.length-3,0,0,cfg.stack,[0,0],0); // 3 lá: gốc là flop, 4 lá: turn, 5 lá: river
   actNodes=acts;
 }
 
@@ -93,10 +93,10 @@ function setup(c){
   // lấy mẫu turn / river
   const avail=[];for(let k=0;k<52;k++)if(!dead[k])avail.push(k);
   T=Math.min(cfg.T||49,49);R=Math.min(cfg.R||48,48);
-  if(board.length===4){T=1;turnCards=[board[3]];} // giải riêng một lá turn: chỉ còn chia river
+  if(board.length>=4){T=1;turnCards=[board[3]];if(board.length===5)R=1;} // giải riêng một lá turn (còn chia river), hoặc riêng river khi đủ 5 lá
   else turnCards=pick(avail,T,0.5);
   riverCards=[];
-  for(let t=0;t<T;t++){const av=avail.filter(x=>x!==turnCards[t]);riverCards.push(pick(av,R,((t+1)*0.6180339)%1));}
+  for(let t=0;t<T;t++){if(board.length===5){riverCards.push([board[4]]);continue;}const av=avail.filter(x=>x!==turnCards[t]);riverCards.push(pick(av,R,((t+1)*0.6180339)%1));}
   wTurn=(49/T)/45;wRiver=(48/R)/44;
   // thứ tự showdown theo từng board
   boardOf=new Int32Array(T*R);const bmap={};let nb=0;ordH=[[],[]];ordS=[[],[]];
@@ -191,7 +191,7 @@ function cfr(node,p,reach,inst,mode){
   const base=inst*nA*nq,sb=getS(q);if(mode===0)curStrat(node,inst,q,sb);else avgStrat(node,inst,q,sb);
   out.fill(0);const r2=getB(q),sm=node.sum,sd=stratD;
   for(let a=0;a<nA;a++){const so=a*nq,o=base+so;let tot=0;
-    if(mode===0){for(let j=0;j<nq;j++){const v=reach[j]*sb[so+j];r2[j]=v;tot+=v;sm[o+j]=sm[o+j]*sd+v;}}
+    if(mode===0){for(let j=0;j<nq;j++){const s0=sb[so+j],v=reach[j]*s0;r2[j]=v;tot+=v;sm[o+j]=sm[o+j]*sd+v+OFFW*s0;}} // OFFW: hand không tới được điểm này vẫn học được cách chơi đúng ở đây
     else{for(let j=0;j<nq;j++){const v=reach[j]*sb[so+j];r2[j]=v;tot+=v;}}
     if(tot>0){const cu=cfr(ch[a],p,r2,inst,mode);for(let h=0;h<nh;h++)out[h]+=cu[h];putB(p,cu);}}
   putB(q,r2);putS(q,sb);return out;
@@ -214,13 +214,17 @@ function exploit(){
 }
 const EQ_WL={type:CHANCE,street:1,child:{type:CHANCE,street:2,child:{type:SHOW,amt:1}}},EQ_T={type:CHANCE,street:2,child:{type:SHOW,amt:1}},EQ_R={type:SHOW,amt:1};
 function kindOf(c){return c.type===ACT?'node':c.type===FOLD?'fold':c.type===SHOW?'show':(c.allin?'allin':'chance');}
-/* xem một nút bất kỳ: path = dãy chỉ số hành động, xen kẽ chỉ số lá bài tại các nút chia bài */
-function view(path0,final,advance){
+/* xem một nút bất kỳ: path = dãy chỉ số hành động, xen kẽ chỉ số lá bài tại các nút chia bài.
+   EV của một hành động = giá trị khi chọn nó rồi chơi tốt nhất về sau trước chiến thuật GTO của đối thủ, nên cả những nước GTO không dùng cũng có EV đúng.
+   rv (chỉ dùng khi xem lại ván thật): ván thật có thể đi qua nước mà lời giải gần như không dùng, khi đó range được giữ lại bằng một mức sàn thay vì về 0 */
+function view(path0,final,advance,rv){
   let node,inst,reach,crumbs,extra,full;
   const step=st=>{
     if(node.type===ACT){if(!(st>=0&&st<node.nA))throw new Error('badpath');
-      const p=node.player,nh=nH[p],sb=getS(p);avgStrat(node,inst,p,sb);const r=reach[p],so=st*nh;for(let h=0;h<nh;h++)r[h]*=sb[so+h];putS(p,sb);
-      crumbs.push({t:'a',player:p,action:node.actions[st],street:node.street});node=node.children[st];}
+      const p=node.player,nh=nH[p],sb=getS(p);avgStrat(node,inst,p,sb);const r=reach[p],so=st*nh,cr={t:'a',player:p,action:node.actions[st],street:node.street};
+      if(rv){let t=0,u=0;for(let h=0;h<nh;h++){t+=r[h];u+=r[h]*sb[so+h];}cr.f=t>0?u/t:0;const fl=cr.f<0.015?0.02:0;for(let h=0;h<nh;h++)r[h]*=Math.max(sb[so+h],fl);}
+      else for(let h=0;h<nh;h++)r[h]*=sb[so+h];putS(p,sb);
+      crumbs.push(cr);node=node.children[st];}
     else if(node.type===CHANCE&&!node.allin){const isTurn=node.street===1,cards=isTurn?turnCards:riverCards[inst];if(!(st>=0&&st<cards.length))throw new Error('badpath');
       const c=cards[st];for(let pl=0;pl<2;pl++){const w=withCard[pl][c];for(let i=0;i<w.length;i++)reach[pl][w[i]]=0;}
       inst=isTurn?st:inst*R+st;extra.push(c);crumbs.push({t:'c',street:node.street,card:c});node=node.child;}
@@ -248,7 +252,7 @@ function view(path0,final,advance){
   out.player=p;out.street=node.street;out.pot=node.pot;out.stk=node.stk;out.actions=node.actions;out.children=node.children.map(kindOf);out.ev=null;out.eq=null;
   if(final||node.street>0){
     const norm=cfr({type:FOLD,folder:q,amt:1},p,reach[q],inst,2),ev=new Float32Array(nA*nh);const base=half+(cfg.stack-node.stk); // EV so với fold ngay tại đây (fold = 0)
-    for(let a=0;a<nA;a++){const cu=cfr(node.children[a],p,reach[q],inst,2);for(let h=0;h<nh;h++)ev[a*nh+h]=norm[h]>1e-9?cu[h]/norm[h]+base:NaN;putB(p,cu);}
+    for(let a=0;a<nA;a++){const cu=cfr(node.children[a],p,reach[q],inst,1);for(let h=0;h<nh;h++)ev[a*nh+h]=norm[h]>1e-9?cu[h]/norm[h]+base:NaN;putB(p,cu);}
     putB(p,norm);out.ev=ev;
     const chain=node.street===0?EQ_WL:node.street===1?EQ_T:EQ_R;out.eq=[null,null];
     for(let pl=0;pl<2;pl++){const o=1-pl,wl=cfr(chain,pl,reach[o],inst,2),nm=cfr({type:FOLD,folder:o,amt:1},pl,reach[o],inst,2),e=new Float32Array(nH[pl]);
@@ -370,7 +374,7 @@ function workerMain(self){
   }
   async function doView(m){
     const id=m.id,fl=flop.actLen(m.path);
-    if(m.path.length<=fl||!m.final){const v=flop.view(m.path.slice(0,fl),m.final,m.advance&&m.final);if(v.kind==='chance'){v.cards=live.slice();v.total=live.length;}return v;}
+    if(m.path.length<=fl||!m.final){const v=flop.view(m.path.slice(0,fl),m.final,m.advance&&m.final,m.rv);if(v.kind==='chance'){v.cards=live.slice();v.total=live.length;}return v;}
     const flopPath=m.path.slice(0,fl),card=m.path[fl];if(live.indexOf(card)<0)throw new Error('badpath');
     const key=flopPath.join(',')+'|'+card;wantKey=key;wantId=id;if(preKey!==key)preKey=null;
     const s=await subFor(flopPath,card);if(s===null)return null;
@@ -386,6 +390,24 @@ function workerMain(self){
     if(!ready||!isSnap)return;
     try{const fl=flop.actLen(m.path);if(m.path.length!==fl+1)return;const card=m.path[fl];if(live.indexOf(card)<0)return;
       preKey=m.path.slice(0,fl).join(',')+'|'+card;subFor(m.path.slice(0,fl),card).catch(()=>{});}catch(_){}
+  }
+  // tab Xem lại ván: giải turn hoặc river từ gốc street với range, pot, stack cho sẵn, rồi trả về mọi điểm trên đường đánh thật
+  const subs=new Map();let subTok=0;
+  async function doSub(m){
+    const tok=++subTok;let s=null,early=false;
+    const send=part=>{const views=m.paths.map(p=>{const k=s.core.actLen(p),q=p.slice();if(s.rivers&&p.length>k){const ix=s.rivers.indexOf(p[k]);if(ix<0)throw new Error('badpath');q[k]=ix;}return s.core.view(q,true,false,true);});
+      self.postMessage({type:'sub',id:m.id,part,hands:s.hands,expl:s.expl,iter:s.iter,ms:s.ms,views});};
+    try{s=subs.get(m.key);
+      if(s)subs.delete(m.key);
+      else{const sc=SolverCore(),info=sc.setup(m.cfg);s={core:sc,hands:[{c1:info.hands[0],c2:info.hands[1]},{c1:info.hands[2],c2:info.hands[3]}],rivers:m.cfg.board.length===4?sc.cards().river0:null,expl:null,iter:0,ms:0,done:false};}
+      subs.set(m.key,s);while(subs.size>(m.keep||2))subs.delete(subs.keys().next().value);
+      let ty=Date.now();
+      while(!s.done){const t0=Date.now();s.iter=s.core.iterate();const ck=s.iter%10===0;if(ck){s.expl=s.core.exploit();if(s.expl<=m.target||s.iter>=m.maxIter)s.done=true;}s.ms+=Date.now()-t0;
+        if(ck)self.postMessage({type:'subprog2',id:m.id,iter:s.iter,expl:s.expl,ms:s.ms});
+        if(ck&&!s.done&&!early&&s.expl<=1.2&&s.ms>1500){early=true;send(true);}
+        if(Date.now()-ty>40){await sleep();if(killed||tok!==subTok)return;ty=Date.now();}}
+      send(false);
+    }catch(err){if(tok===subTok)self.postMessage({type:'suberr',id:m.id,msg:String(err&&err.message||err)});}
   }
   function setLive(cfg){mainCfg=cfg;live=[];for(let c=0;c<52;c++)if(cfg.board.indexOf(c)<0)live.push(c);}
   async function doSolve(m){
@@ -413,6 +435,7 @@ function workerMain(self){
     else if(m.type==='solve')doSolve(m);
     else if(m.type==='load')doLoad(m);
     else if(m.type==='prefetch')doPrefetch(m);
+    else if(m.type==='sub')doSub(m);
     else if(m.type==='view'&&ready)doView(m).then(v=>{if(v)self.postMessage({type:'view',id:m.id,view:v});},()=>self.postMessage({type:'viewerr',id:m.id}));
   };
 }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phòng lab GTO 8-max</title>
-<meta name="claude:search" content="Công cụ học poker GTO cho bàn 8-max, stack 200bb có straddle bắt buộc hoặc 100bb thường. Xem chart preflop theo từng vị trí, giải flop bất kỳ giữa hai vị trí bằng solver CFR chạy ngay trong trình duyệt, duyệt tiếp turn và river với mọi lá bài, luyện tập tình huống có chấm điểm theo tần suất và EV, và chơi ván Texas Hold'em 2-6 người với bot có gợi ý tiếng Việt. Giao diện tối, bàn poker hình oval, lưới 13×13 tô màu theo hành động. Còn gọi là poker solver, GTO trainer, range viewer.">
+<meta name="claude:search" content="Công cụ học poker GTO cho bàn 8-max, stack 200bb có straddle bắt buộc hoặc 100bb thường. Xem chart preflop theo từng vị trí, giải flop bất kỳ giữa hai vị trí bằng solver CFR chạy ngay trong trình duyệt, duyệt tiếp turn và river với mọi lá bài, dựng lại một ván đã chơi bằng thanh hành động rồi kiểm kê từng quyết định, luyện tập tình huống có chấm điểm theo tần suất và EV, và chơi ván Texas Hold'em 2-6 người với bot có gợi ý tiếng Việt. Giao diện tối, bàn poker hình oval, lưới 13×13 tô màu theo hành động. Còn gọi là poker solver, GTO trainer, range viewer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <script>(function(){var F={lt:'family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800',dk:'family=Be+Vietnam+Pro:wght@400;500;600&family=Saira+Condensed:wght@500;600;700'};window.gtoFont=function(t){t=t==='dk'?'dk':'lt';if(document.getElementById('gf-'+t))return;var l=document.createElement('link');l.id='gf-'+t;l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?'+F[t]+'&family=JetBrains+Mono:wght@500;700&display=swap';document.head.appendChild(l);};var t='lt';try{t=localStorage.getItem('gtolab.theme')||'lt';}catch(e){}window.gtoFont(t);})();</script>
 <style>
@@ -64,6 +64,7 @@ main{padding:16px 20px 28px;max-width:1500px;margin:0 auto}
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-preflop" aria-selected="true" data-view="preflop">Preflop</button>
     <button role="tab" id="tab-flop" aria-selected="false" data-view="flop">Giải flop</button>
+    <button role="tab" id="tab-hand" aria-selected="false" data-view="hand">Xem lại ván</button>
     <button role="tab" id="tab-train" aria-selected="false" data-view="train">Luyện tập</button>
     <button role="tab" id="tab-bot" aria-selected="false" data-view="bot">Chơi bot</button>
     <button role="tab" id="tab-stats" aria-selected="false" data-view="stats">Tiến bộ</button>
@@ -328,9 +329,124 @@ details[open] summary{margin-bottom:8px;color:var(--ink)}
     <div class="panel" id="nodeBox"></div>
     <div class="panel">
       <div class="lbl" style="margin-bottom:8px">Solver này tính thế nào</div>
-      <p class="note">Thuật toán <b>Discounted CFR</b> chạy trên máy bạn, range đấu range. <b>Flop</b> được giải trên cây đủ 3 street, trong đó turn và river lấy mẫu đều theo mức runout bạn chọn để vừa bộ nhớ trình duyệt. <b>Turn và river</b>: khi bạn chọn một lá turn, bất kỳ lá nào trong 49 lá, solver giải lại riêng phần turn + river với <b>đủ 48 lá river</b>, dùng range hai bên lấy từ lời giải flop. <b>EV</b> tính bằng bb so với việc bỏ bài ngay tại điểm đó (fold = 0). <b>Exploitability</b> là mức đối thủ tối ưu có thể lời thêm so với cân bằng, tính theo % pot: càng thấp càng sát GTO.</p>
+      <p class="note">Thuật toán <b>Discounted CFR</b> chạy trên máy bạn, range đấu range. <b>Flop</b> được giải trên cây đủ 3 street, trong đó turn và river lấy mẫu đều theo mức runout bạn chọn để vừa bộ nhớ trình duyệt. <b>Turn và river</b>: khi bạn chọn một lá turn, bất kỳ lá nào trong 49 lá, solver giải lại riêng phần turn + river với <b>đủ 48 lá river</b>, dùng range hai bên lấy từ lời giải flop. <b>EV</b> tính bằng bb so với việc bỏ bài ngay tại điểm đó (fold = 0), với giả định từ sau đó bạn chơi tốt nhất trước chiến thuật GTO của đối thủ. <b>Exploitability</b> là mức đối thủ tối ưu có thể lời thêm so với cân bằng, tính theo % pot: càng thấp càng sát GTO.</p>
       <p class="note" style="margin-top:8px"><b>Kho lời giải</b>: giải xong, trang chỉ giữ phần flop (chiến thuật, EV, equity) và lưu vào máy bạn, nên spot đã giải mở lại là dùng ngay. Flop chỉ khác nhau về chất, ví dụ K♠8♥3♦ và K♦8♣3♥, dùng chung một lời giải. Turn vẫn được giải riêng cho từng lá khi bạn tới đó.</p>
     </div>
+  </div>
+</section>
+
+<!-- ================= XEM LẠI VÁN (hand.js) ================= -->
+<style>
+#view-hand{grid-template-columns:minmax(0,1.22fr) minmax(0,1fr)}
+#view-hand [hidden]{display:none}
+#hrBar{grid-column:1/-1}
+.hr-top{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin-bottom:12px}
+.hr-set{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;flex:1 1 420px}
+.hr-f{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--mute)}
+.hr-f select,.hr-f input{background:var(--void);border:1px solid var(--line);border-radius:8px;padding:0 9px;height:42px;font:600 15px/1 var(--mono);color:var(--ink)}
+.hr-f select{min-width:92px}.hr-f input{width:78px}
+.hr-f .seg button{min-height:36px}
+.hr-cards{display:flex;gap:5px;align-items:center;border:1px solid var(--line);background:var(--void);border-radius:8px;height:42px;padding:0 8px;min-width:96px;justify-content:center;font:600 14px/1 var(--disp);color:var(--ink)}
+.hr-cards .cd{font-size:16px;padding:5px 6px}
+.hr-cards.need{border-color:var(--gold);color:var(--gold)}
+#hrTools .btn{min-height:42px}
+/* thanh hành động: mỗi ghế, mỗi lá chia ra là một ô, đọc từ trái sang phải */
+.hb{display:flex;gap:8px;overflow-x:auto;align-items:stretch;padding:6px 8px 18px 4px;min-height:196px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.hbc{flex:0 0 auto;position:relative;display:flex;flex-direction:column;gap:6px;min-width:78px;padding:7px;border:1.5px solid var(--line);border-radius:12px;background:var(--panel2);text-align:left;color:var(--ink);font:inherit}
+button.hbc:hover{border-color:var(--mute)}
+.hbh{display:flex;align-items:center;justify-content:space-between;gap:8px;font:700 15px/1.15 var(--disp);letter-spacing:.02em;white-space:nowrap;min-height:20px}
+.hbh small{font:500 11px/1 var(--mono);color:var(--mute);letter-spacing:0}
+.hbh .me{font:700 10.5px/1 var(--disp);letter-spacing:.04em;background:var(--gold);color:#1a1405;border-radius:5px;padding:3px 5px;margin-left:5px}
+.hbp{flex:1;display:flex;flex-direction:column;justify-content:center;gap:3px;border-radius:8px;padding:8px 9px;color:#fff;font:600 15px/1.15 var(--disp);letter-spacing:.02em;white-space:nowrap}
+.hbp span{font:500 12px/1.1 var(--mono);opacity:.95;letter-spacing:0}
+.hbc.folds{min-width:58px}.hbc.folds .hbh{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;font-size:13px;color:var(--mute);white-space:nowrap}
+.hbc.folds .hbp{flex:1;font-size:13px;padding:7px;opacity:.75}
+.hbc.now{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+.hbc.sel{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}
+.hbg{position:absolute;bottom:-9px;right:-5px;min-width:28px;text-align:center;border-radius:99px;padding:4px 6px;font:700 12px/1 var(--mono);color:#10161e;background:var(--vc,var(--line));z-index:2}
+.hbg.wait{background:var(--panel2);border:1.5px solid var(--line);color:var(--mute)}.hbg.pv{opacity:.8}
+.hbos{display:flex;flex-direction:column;gap:6px;flex:1}
+.hbc.two .hbos{display:grid;grid-template-columns:repeat(2,minmax(94px,1fr));align-content:start}
+.act.hbo{display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:40px;padding:6px 10px;border-radius:9px;white-space:nowrap}
+.act.hbo b,body.lt .act.hbo b{font-size:15px}.act.hbo span{font-size:12px}
+.act.hbo.on{box-shadow:0 0 0 2.5px var(--ink)}.hbos.pick .act.hbo:not(.on){opacity:.55}
+.hbrow{display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:5px}.hbx{border:1.5px dashed var(--line);background:none;border-radius:9px;min-height:40px;font:600 13px/1.1 var(--disp);color:var(--mute);padding:4px 6px}.hbx:hover{color:var(--ink);border-color:var(--mute)}
+.hbe{display:flex;flex-direction:column;gap:6px;min-width:150px;font-size:12px;color:var(--mute)}.hbe input{width:100%;height:40px;background:var(--void);border:1px solid var(--line);border-radius:8px;padding:0 10px;font:600 16px/1 var(--mono);color:var(--ink)}
+.hbe .row{gap:6px;flex-wrap:nowrap}.hbe .btn{padding:8px 10px;flex:1}
+.hbc.deal{min-width:84px;background:var(--felt2);border-color:var(--felt)}.hbc.deal .hbh{color:#cfe6df}.hbc.deal .cds{display:flex;gap:4px;flex:1;align-items:center;justify-content:center}.hbc.deal .cd{font-size:16px;padding:7px 6px}
+.hbc.deal .hbp{color:#cfe6df;border:1.5px dashed #cfe6df;align-items:center;text-align:center;white-space:normal}
+.hbc.end{min-width:150px;max-width:210px;justify-content:center;font-size:13px;line-height:1.4;color:var(--mute)}.hbc.end b{color:var(--ink);font:700 16px/1.2 var(--disp)}
+.hbc.close{justify-content:center;border-style:dashed;min-width:88px;max-width:112px;font:600 13.5px/1.25 var(--disp);color:var(--ink);text-align:center}
+.hr-pk{border-top:1px solid var(--line);margin-top:4px;padding-top:12px}.hr-pk>div{max-width:780px;margin:0 auto}
+.hr-pkh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}.hr-pkh b{font:700 17px/1.2 var(--disp)}
+.picker.xl{gap:3px}.picker.xl button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:7px 0 6px;border-radius:5px;font:700 16px/1 var(--mono)}.picker.xl button i{font-style:normal;font-size:15px}
+.seat.out{opacity:.42}
+.hr-ctl{display:flex;gap:7px;justify-content:center;margin-top:4px}.hr-ctl .btn{min-height:42px;flex:1 1 0;padding:7px 4px;text-align:center}.hr-ctl .btn.play{flex:1.5 1 0}
+.hr-cap{margin:9px 0 0;text-align:center;font-size:14px;min-height:21px}.hr-cap b{font-weight:700}
+.hr-odds{margin:8px 0 0;font-size:13.5px;color:var(--mute)}.hr-odds b{color:var(--ink)}
+.hr-sv{margin-bottom:12px}.hr-sv .note{margin-top:6px}
+#hrInv .hrow{width:100%;border:0;background:none;text-align:left;color:inherit;padding:7px 6px;border-radius:8px;font-size:13.5px;grid-template-columns:auto minmax(0,1fr) auto}#hrInv .hrow:hover,#hrInv .hrow.on{background:var(--void)}
+#hrInv .hrow b.num{font-size:15px}#hrInv .hist{gap:1px;margin:10px 0}
+.bk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;border-top:1px solid var(--line);padding:9px 0;font-size:13px}.bk:first-of-type{border-top:0}
+.bk .t{font:600 15px/1.25 var(--disp)}.bk .s{color:var(--mute);font-size:12.5px}.bk .cd{font-size:12px;padding:2px 3px}.bk .row{gap:6px;flex-wrap:nowrap}.bk .btn{padding:8px 11px;font-size:14px}
+#hrGridBox .ghead h3{font-size:20px}
+@media (max-width:980px){#view-hand{grid-template-columns:minmax(0,1fr)}#view-hand>.col{display:contents}#hrStage{order:1}#hrAna{order:2}#hrInv{order:3}#hrGridBox{order:4}#hrBook{order:5}}
+@media (max-width:760px){
+.tabs[role=tablist]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.tabs[role=tablist] button,body.lt .tabs[role=tablist] button{font-size:15px;padding:10px 2px}
+.hr-set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1 1 100%}.hr-f select,.hr-f input{width:100%;min-width:0}.hr-cards{width:100%}
+#hrTools{width:100%;flex-wrap:nowrap}#hrTools .btn{flex:1;padding:7px 4px}
+.hb{margin:0 -14px;padding:6px 14px 18px;gap:7px}.act.hbo,.hbx{min-height:43px}
+.picker.xl button{padding:10px 0 8px;font-size:17px}.picker.xl button i{font-size:16px}
+}
+/* giao diện sáng */
+body.lt .hr-f{font-weight:700}
+body.lt .hr-f select,body.lt .hr-f input,body.lt .hr-cards,body.lt .hbe input{background:#f4f7fd;border:2px solid #e3e8f1;border-radius:12px}
+body.lt .hr-cards.need{background:#fffaea;border-color:#ffe39a;color:#8a6a12}
+body.lt .hbc{background:#fff;border:2px solid #e3e8f1;border-radius:16px;box-shadow:0 3px 0 #dfe5ee}
+body.lt .hbh{font-weight:800;letter-spacing:0}body.lt .hbh .me{background:#ffe39a;color:#4a3800;font-weight:800}
+body.lt .hbp{color:#1f2a44;border-radius:12px;font-weight:800;letter-spacing:0}
+body.lt .hbc.now{background:#fffaea;border-color:#f3cc68;box-shadow:0 4px 0 #f0c75e}
+body.lt .hbc.sel{border-color:#7fb4ee;box-shadow:0 4px 0 #a9d0fb}
+body.lt .hbg{box-shadow:0 2px 0 rgba(31,42,68,.16);color:#fff}body.lt .hbg.wait{color:#6b7a94;background:#fff}
+body.lt .act.hbo{border-radius:12px;box-shadow:0 3px 0 rgba(31,42,68,.1)}body.lt .act.hbo.on{box-shadow:0 0 0 2.5px #5b6a85}
+body.lt .hbx{border:2px dashed #d5dce8;border-radius:12px;font-weight:800;color:#6b7a94}
+body.lt .hbc.deal{background:#e4f7ee;border-color:#a6e8cc;box-shadow:0 3px 0 #a6e8cc}body.lt .hbc.deal .hbh{color:#2f6b52}body.lt .hbc.deal .hbp{color:#2f6b52;border-color:#8fd9b9}
+body.lt .hbc.deal.now{background:#fffaea;border-color:#f3cc68;box-shadow:0 4px 0 #f0c75e}
+body.lt .hbc.close{border-style:dashed;font-weight:800;box-shadow:none}
+body.lt .hbc.end{background:#f4f7fd;box-shadow:none}
+body.lt .hr-pk{border-top:2px solid #eef2f8}body.lt .hr-pkh b{font-weight:800}
+body.lt .bk{border-top:2px solid #f0f3f8}body.lt .bk .t{font-weight:800}
+</style>
+<section class="view" id="view-hand" aria-labelledby="tab-hand" hidden>
+  <div class="panel" id="hrBar">
+    <div class="lbl" style="margin-bottom:10px"><span class="stepn">1</span>Ghế, bài và stack của bạn</div>
+    <div class="hr-top">
+      <div class="hr-set">
+        <label class="hr-f"><span>Ghế của tôi</span><select id="hrHero"></select></label>
+        <div class="hr-f"><span>Bài của tôi</span><button type="button" class="hr-cards" id="hrCards"></button></div>
+        <label class="hr-f"><span>Stack đầu ván (bb)</span><input id="hrStack" inputmode="decimal" autocomplete="off"></label>
+        <div class="hr-f"><span>Cỡ cược để phân tích</span><div class="seg" id="hrTree"><button type="button" data-tree="std">Cơ bản</button><button type="button" data-tree="full">Đầy đủ</button></div></div>
+      </div>
+      <div class="row" id="hrTools"><button type="button" class="btn" id="hrUndo">Hoàn tác</button><button type="button" class="btn" id="hrNew">Ván mới</button><button type="button" class="btn" id="hrSave">Lưu ván</button></div>
+    </div>
+    <div class="lbl"><span class="stepn">2</span>Thanh hành động</div>
+    <p class="note" id="hrHint" style="margin-top:5px"></p>
+    <div class="hb" id="hrStrip" role="group" aria-label="Thanh hành động của ván bài"></div>
+    <div class="hr-pk" id="hrPick" hidden></div>
+  </div>
+  <div class="col">
+    <div class="panel" id="hrStage">
+      <div class="lbl" style="margin-bottom:8px"><span class="stepn">3</span>Xem lại từng bước</div>
+      <div class="trstage"><div class="table live" id="hrTable"></div><div class="trcards" id="hrSide"></div></div>
+      <div class="hr-ctl"><button type="button" class="btn" data-go="first">Đầu</button><button type="button" class="btn" data-go="prev">Lùi</button><button type="button" class="btn play" data-go="play">Phát lại</button><button type="button" class="btn" data-go="next">Tới</button><button type="button" class="btn" data-go="last">Cuối</button></div>
+      <p class="hr-cap" id="hrCap" aria-live="polite"></p>
+    </div>
+    <div class="panel" id="hrGridBox"><div class="gridwrap"><div class="ghead"><div><h3 id="hrGT"></h3><p id="hrGS"></p></div><div class="seg" id="hrSeg"></div></div><div class="fbar" id="hrGB"></div><div class="legend" id="hrGL"></div><div class="grid" id="hrGrid"></div></div></div>
+  </div>
+  <div class="col">
+    <div class="panel best" id="hrAna"></div>
+    <div class="panel" id="hrInv"></div>
+    <div class="panel" id="hrBook"></div>
   </div>
 </section>
 
@@ -910,7 +1026,7 @@ if(typeof module!=='undefined')module.exports={RK,FORMATS,setFormat,getFormat,op
 <script>
 function SolverCore(){
 'use strict';
-const ACT=0,FOLD=1,SHOW=2,CHANCE=3;
+const ACT=0,FOLD=1,SHOW=2,CHANCE=3,OFFW=1e-4;
 /* ---------- đánh giá bài 5-7 lá ---------- */
 const _rc=new Int8Array(13),_sm=new Int32Array(4),_sc=new Int8Array(4);
 function straightHi(m){for(let hi=12;hi>=4;hi--){if(((m>>(hi-4))&31)===31)return hi;}if((m&0x100F)===0x100F)return 3;return -1;}
@@ -980,7 +1096,7 @@ function buildTree(){
     node.nA=node.actions.length;
     return node;
   }
-  root=action(cfg.board.length===4?1:0,0,0,cfg.stack,[0,0],0);
+  root=action(cfg.board.length-3,0,0,cfg.stack,[0,0],0); // 3 lá: gốc là flop, 4 lá: turn, 5 lá: river
   actNodes=acts;
 }
 
@@ -1003,10 +1119,10 @@ function setup(c){
   // lấy mẫu turn / river
   const avail=[];for(let k=0;k<52;k++)if(!dead[k])avail.push(k);
   T=Math.min(cfg.T||49,49);R=Math.min(cfg.R||48,48);
-  if(board.length===4){T=1;turnCards=[board[3]];} // giải riêng một lá turn: chỉ còn chia river
+  if(board.length>=4){T=1;turnCards=[board[3]];if(board.length===5)R=1;} // giải riêng một lá turn (còn chia river), hoặc riêng river khi đủ 5 lá
   else turnCards=pick(avail,T,0.5);
   riverCards=[];
-  for(let t=0;t<T;t++){const av=avail.filter(x=>x!==turnCards[t]);riverCards.push(pick(av,R,((t+1)*0.6180339)%1));}
+  for(let t=0;t<T;t++){if(board.length===5){riverCards.push([board[4]]);continue;}const av=avail.filter(x=>x!==turnCards[t]);riverCards.push(pick(av,R,((t+1)*0.6180339)%1));}
   wTurn=(49/T)/45;wRiver=(48/R)/44;
   // thứ tự showdown theo từng board
   boardOf=new Int32Array(T*R);const bmap={};let nb=0;ordH=[[],[]];ordS=[[],[]];
@@ -1101,7 +1217,7 @@ function cfr(node,p,reach,inst,mode){
   const base=inst*nA*nq,sb=getS(q);if(mode===0)curStrat(node,inst,q,sb);else avgStrat(node,inst,q,sb);
   out.fill(0);const r2=getB(q),sm=node.sum,sd=stratD;
   for(let a=0;a<nA;a++){const so=a*nq,o=base+so;let tot=0;
-    if(mode===0){for(let j=0;j<nq;j++){const v=reach[j]*sb[so+j];r2[j]=v;tot+=v;sm[o+j]=sm[o+j]*sd+v;}}
+    if(mode===0){for(let j=0;j<nq;j++){const s0=sb[so+j],v=reach[j]*s0;r2[j]=v;tot+=v;sm[o+j]=sm[o+j]*sd+v+OFFW*s0;}} // OFFW: hand không tới được điểm này vẫn học được cách chơi đúng ở đây
     else{for(let j=0;j<nq;j++){const v=reach[j]*sb[so+j];r2[j]=v;tot+=v;}}
     if(tot>0){const cu=cfr(ch[a],p,r2,inst,mode);for(let h=0;h<nh;h++)out[h]+=cu[h];putB(p,cu);}}
   putB(q,r2);putS(q,sb);return out;
@@ -1124,13 +1240,17 @@ function exploit(){
 }
 const EQ_WL={type:CHANCE,street:1,child:{type:CHANCE,street:2,child:{type:SHOW,amt:1}}},EQ_T={type:CHANCE,street:2,child:{type:SHOW,amt:1}},EQ_R={type:SHOW,amt:1};
 function kindOf(c){return c.type===ACT?'node':c.type===FOLD?'fold':c.type===SHOW?'show':(c.allin?'allin':'chance');}
-/* xem một nút bất kỳ: path = dãy chỉ số hành động, xen kẽ chỉ số lá bài tại các nút chia bài */
-function view(path0,final,advance){
+/* xem một nút bất kỳ: path = dãy chỉ số hành động, xen kẽ chỉ số lá bài tại các nút chia bài.
+   EV của một hành động = giá trị khi chọn nó rồi chơi tốt nhất về sau trước chiến thuật GTO của đối thủ, nên cả những nước GTO không dùng cũng có EV đúng.
+   rv (chỉ dùng khi xem lại ván thật): ván thật có thể đi qua nước mà lời giải gần như không dùng, khi đó range được giữ lại bằng một mức sàn thay vì về 0 */
+function view(path0,final,advance,rv){
   let node,inst,reach,crumbs,extra,full;
   const step=st=>{
     if(node.type===ACT){if(!(st>=0&&st<node.nA))throw new Error('badpath');
-      const p=node.player,nh=nH[p],sb=getS(p);avgStrat(node,inst,p,sb);const r=reach[p],so=st*nh;for(let h=0;h<nh;h++)r[h]*=sb[so+h];putS(p,sb);
-      crumbs.push({t:'a',player:p,action:node.actions[st],street:node.street});node=node.children[st];}
+      const p=node.player,nh=nH[p],sb=getS(p);avgStrat(node,inst,p,sb);const r=reach[p],so=st*nh,cr={t:'a',player:p,action:node.actions[st],street:node.street};
+      if(rv){let t=0,u=0;for(let h=0;h<nh;h++){t+=r[h];u+=r[h]*sb[so+h];}cr.f=t>0?u/t:0;const fl=cr.f<0.015?0.02:0;for(let h=0;h<nh;h++)r[h]*=Math.max(sb[so+h],fl);}
+      else for(let h=0;h<nh;h++)r[h]*=sb[so+h];putS(p,sb);
+      crumbs.push(cr);node=node.children[st];}
     else if(node.type===CHANCE&&!node.allin){const isTurn=node.street===1,cards=isTurn?turnCards:riverCards[inst];if(!(st>=0&&st<cards.length))throw new Error('badpath');
       const c=cards[st];for(let pl=0;pl<2;pl++){const w=withCard[pl][c];for(let i=0;i<w.length;i++)reach[pl][w[i]]=0;}
       inst=isTurn?st:inst*R+st;extra.push(c);crumbs.push({t:'c',street:node.street,card:c});node=node.child;}
@@ -1158,7 +1278,7 @@ function view(path0,final,advance){
   out.player=p;out.street=node.street;out.pot=node.pot;out.stk=node.stk;out.actions=node.actions;out.children=node.children.map(kindOf);out.ev=null;out.eq=null;
   if(final||node.street>0){
     const norm=cfr({type:FOLD,folder:q,amt:1},p,reach[q],inst,2),ev=new Float32Array(nA*nh);const base=half+(cfg.stack-node.stk); // EV so với fold ngay tại đây (fold = 0)
-    for(let a=0;a<nA;a++){const cu=cfr(node.children[a],p,reach[q],inst,2);for(let h=0;h<nh;h++)ev[a*nh+h]=norm[h]>1e-9?cu[h]/norm[h]+base:NaN;putB(p,cu);}
+    for(let a=0;a<nA;a++){const cu=cfr(node.children[a],p,reach[q],inst,1);for(let h=0;h<nh;h++)ev[a*nh+h]=norm[h]>1e-9?cu[h]/norm[h]+base:NaN;putB(p,cu);}
     putB(p,norm);out.ev=ev;
     const chain=node.street===0?EQ_WL:node.street===1?EQ_T:EQ_R;out.eq=[null,null];
     for(let pl=0;pl<2;pl++){const o=1-pl,wl=cfr(chain,pl,reach[o],inst,2),nm=cfr({type:FOLD,folder:o,amt:1},pl,reach[o],inst,2),e=new Float32Array(nH[pl]);
@@ -1372,10 +1492,13 @@ function bestHTML(items,hasEv){
   for(const it of items)h+='<div class="brow"><span><i class="dot" style="background:'+it.color+'"></i>'+esc(it.name)+'</span><span class="bar"><i style="width:'+(it.freq*100).toFixed(1)+'%;background:'+it.color+'"></i></span><b class="num">'+pc(it.freq)+'</b>'+
     '</div>';
   h+='</div>';
-  const evs=hasEv?items.filter(it=>it.ev===it.ev):[];
+  return hasEv?h+evHTML(items):h;
+}
+function evHTML(items){
+  const evs=items.filter(it=>it.ev===it.ev);let h='';
   if(evs.length){const mx=Math.max(...evs.map(x=>x.ev)),ml=Math.max(...evs.map(x=>mx-x.ev))||1;
     h+='<div class="lbl" style="margin-top:14px">EV từng hành động · bb, fold = 0</div><div class="evb">'+evs.map(it=>{const d=mx-it.ev,best=d<1e-9,w=100-d/ml*85;
-      return '<div class="evr'+(best?' best':'')+'"'+tipA(it.name+': EV '+fmt(it.ev,2)+'bb so với fold.'+(best?' Đây là hành động có EV cao nhất.':' Kém hành động tốt nhất '+fmt(d,2)+'bb mỗi lần chọn.'))+'><span><i class="dot" style="background:'+it.color+'"></i>'+esc(it.name)+'</span><span class="evt"><i style="left:0;width:'+w.toFixed(1)+'%;background:'+it.color+'"></i></span><b class="num">'+(it.ev>0?'+':'')+fmt(it.ev,2)+'</b><em class="num">'+(best?'tốt nhất':'−'+fmt(d,2))+'</em></div>';}).join('')+'</div>'+
+      return '<div class="evr'+(best?' best':'')+'"'+tipA(it.name+': EV '+fmt(it.ev,2)+'bb so với fold.'+(best?' Đây là hành động có EV cao nhất.':' Kém hành động tốt nhất '+fmt(d,2)+'bb mỗi lần chọn.'))+'><span><i class="dot" style="background:'+it.color+'"></i>'+esc(it.name)+'</span><span class="evt"><i style="left:0;width:'+w.toFixed(1)+'%;background:'+it.color+'"></i></span><b class="num">'+(it.ev>0.004?'+':'')+fmt(Math.abs(it.ev)<0.005?0:it.ev,2)+'</b><em class="num">'+(best?'tốt nhất':'−'+fmt(d,2))+'</em></div>';}).join('')+'</div>'+
       '<p class="note" style="margin-top:6px">Thanh dài nhất là hành động có EV cao nhất. Cột cuối là số bb mất so với nó; các hành động được trộn thường mất rất ít.</p>';}
   return h;
 }
@@ -1513,8 +1636,8 @@ function actMeta(node){const A=node.actions,agg=[];A.forEach((a,i)=>{if(a.k==='b
   return{col,order:agg.slice().reverse().concat(pas,fo)};}
 function eqColor(e){const t=Math.max(0,Math.min(1,e));return 'hsl('+(210-170*t)+' 62% '+(38+10*t)+'%)';}
 function clearSol(){$('#runBox').hidden=true;sv.sol=null;sv.view=null;sv.path=[];sv.mode=0;sv.pin=null;pend={};if(typeof trSync==='function')setTimeout(trSync,0);}
-let solView=null,reqId=0,pend={};
-function askView(path,cb,prog){if(!sv.worker||!sv.sol||!sv.sol.final){cb(null);return;}const id=++reqId;pend[id]={cb,prog};sv.worker.postMessage({type:'view',id,path,final:true,advance:false});}
+let solView=null,reqId=0,askId=0,pend={}; // askId riêng: câu hỏi của tab Luyện tập không làm rơi câu trả lời mà tab Giải flop đang chờ
+function askView(path,cb,prog){if(!sv.worker||!sv.sol||!sv.sol.final){cb(null);return;}const id='a'+(++askId);pend[id]={cb,prog};sv.worker.postMessage({type:'view',id,path,final:true,advance:false});}
 let _unused=0; // solView: dữ liệu ô đang hiển thị, dùng cho bảng chi tiết
 function requestView(adv){if(sv.worker&&sv.sol)sv.worker.postMessage({type:'view',id:++reqId,path:sv.path,final:!!sv.sol.final,advance:!!adv});}
 function go(path,adv){sv.path=path;sv.mode=0;sv.pin=null;requestView(adv);}
@@ -1664,7 +1787,7 @@ function workerMain(self){
   }
   async function doView(m){
     const id=m.id,fl=flop.actLen(m.path);
-    if(m.path.length<=fl||!m.final){const v=flop.view(m.path.slice(0,fl),m.final,m.advance&&m.final);if(v.kind==='chance'){v.cards=live.slice();v.total=live.length;}return v;}
+    if(m.path.length<=fl||!m.final){const v=flop.view(m.path.slice(0,fl),m.final,m.advance&&m.final,m.rv);if(v.kind==='chance'){v.cards=live.slice();v.total=live.length;}return v;}
     const flopPath=m.path.slice(0,fl),card=m.path[fl];if(live.indexOf(card)<0)throw new Error('badpath');
     const key=flopPath.join(',')+'|'+card;wantKey=key;wantId=id;if(preKey!==key)preKey=null;
     const s=await subFor(flopPath,card);if(s===null)return null;
@@ -1680,6 +1803,24 @@ function workerMain(self){
     if(!ready||!isSnap)return;
     try{const fl=flop.actLen(m.path);if(m.path.length!==fl+1)return;const card=m.path[fl];if(live.indexOf(card)<0)return;
       preKey=m.path.slice(0,fl).join(',')+'|'+card;subFor(m.path.slice(0,fl),card).catch(()=>{});}catch(_){}
+  }
+  // tab Xem lại ván: giải turn hoặc river từ gốc street với range, pot, stack cho sẵn, rồi trả về mọi điểm trên đường đánh thật
+  const subs=new Map();let subTok=0;
+  async function doSub(m){
+    const tok=++subTok;let s=null,early=false;
+    const send=part=>{const views=m.paths.map(p=>{const k=s.core.actLen(p),q=p.slice();if(s.rivers&&p.length>k){const ix=s.rivers.indexOf(p[k]);if(ix<0)throw new Error('badpath');q[k]=ix;}return s.core.view(q,true,false,true);});
+      self.postMessage({type:'sub',id:m.id,part,hands:s.hands,expl:s.expl,iter:s.iter,ms:s.ms,views});};
+    try{s=subs.get(m.key);
+      if(s)subs.delete(m.key);
+      else{const sc=SolverCore(),info=sc.setup(m.cfg);s={core:sc,hands:[{c1:info.hands[0],c2:info.hands[1]},{c1:info.hands[2],c2:info.hands[3]}],rivers:m.cfg.board.length===4?sc.cards().river0:null,expl:null,iter:0,ms:0,done:false};}
+      subs.set(m.key,s);while(subs.size>(m.keep||2))subs.delete(subs.keys().next().value);
+      let ty=Date.now();
+      while(!s.done){const t0=Date.now();s.iter=s.core.iterate();const ck=s.iter%10===0;if(ck){s.expl=s.core.exploit();if(s.expl<=m.target||s.iter>=m.maxIter)s.done=true;}s.ms+=Date.now()-t0;
+        if(ck)self.postMessage({type:'subprog2',id:m.id,iter:s.iter,expl:s.expl,ms:s.ms});
+        if(ck&&!s.done&&!early&&s.expl<=1.2&&s.ms>1500){early=true;send(true);}
+        if(Date.now()-ty>40){await sleep();if(killed||tok!==subTok)return;ty=Date.now();}}
+      send(false);
+    }catch(err){if(tok===subTok)self.postMessage({type:'suberr',id:m.id,msg:String(err&&err.message||err)});}
   }
   function setLive(cfg){mainCfg=cfg;live=[];for(let c=0;c<52;c++)if(cfg.board.indexOf(c)<0)live.push(c);}
   async function doSolve(m){
@@ -1707,6 +1848,7 @@ function workerMain(self){
     else if(m.type==='solve')doSolve(m);
     else if(m.type==='load')doLoad(m);
     else if(m.type==='prefetch')doPrefetch(m);
+    else if(m.type==='sub')doSub(m);
     else if(m.type==='view'&&ready)doView(m).then(v=>{if(v)self.postMessage({type:'view',id:m.id,view:v});},()=>self.postMessage({type:'viewerr',id:m.id}));
   };
 }
@@ -1731,21 +1873,23 @@ function Engine(){
         if(!got&&stage<make.length){try{w.terminate();}catch(_){}start();sent.forEach(m=>impl.postMessage(m));}else if(me.onerror)me.onerror(e);};
       return;}
   }
-  this.postMessage=m=>{if(m.type==='solve'||m.type==='load')sent=[m];impl.postMessage(m);};
+  this.postMessage=m=>{if(m.type==='solve'||m.type==='load'||m.type==='sub')sent=[m];impl.postMessage(m);};
   this.terminate=()=>{dead=true;try{impl.terminate();}catch(_){}};
   start();
 }
 function stopWorker(){sv.tok=(sv.tok||0)+1;if(sv.worker){sv.worker.terminate();sv.worker=null;}sv.running=false;$('#stopBtn').hidden=true;$('#solveBtn').disabled=false;$('#solveBtn').textContent='Giải flop này';}
-function sizes(id,def){const v=$(id).value.split(/[,; ]+/).map(x=>parseFloat(x)).filter(x=>x>0&&x<=500).map(x=>x/100);return v.length?v.slice(0,3):def;}
+function sizesOf(t,def){const v=String(t).split(/[,; ]+/).map(x=>parseFloat(x)).filter(x=>x>0&&x<=500).map(x=>x/100);return v.length?v.slice(0,3):def;}
+function sizes(id,def){return sizesOf($(id).value,def);}
 /* ---------- cấu hình cây cược lấy từ các ô nhập ---------- */
 function getInputs(){return{bF:$('#bF').value,bT:$('#bT').value,bR:$('#bR').value,bX:$('#bX').value,acc:$('#acc').value,tgt:$('#tgt').value,donk:$('#donk').checked,rr:$('#rr').checked,rake:$('#rake').value,rakeCap:$('#rakeCap').value};}
 function setInputs(o,treeOnly){if(!o||typeof o!=='object')return;
   ['bF','bT','bR','bX','rake','rakeCap'].forEach(k=>{if(typeof o[k]==='string'&&o[k].length<40)$('#'+k).value=o[k];});
   if(!treeOnly)['acc','tgt'].forEach(k=>{if(Array.from($('#'+k).options).some(x=>x.value===o[k]))$('#'+k).value=o[k];});
   if(typeof o.donk==='boolean')$('#donk').checked=o.donk;if(typeof o.rr==='boolean')$('#rr').checked=o.rr;syncTreeUI();}
-function treeCfg(){const rz=sizes('#bX',[0.5]).slice(0,1),rake=Math.max(0,Math.min(20,parseFloat($('#rake').value)||0))/100,cap=Math.max(0,parseFloat($('#rakeCap').value)||0);
-  return{bets:[sizes('#bF',[0.33]),sizes('#bT',[0.66]),sizes('#bR',[0.66])],raises:[rz,rz,rz],maxRaise:$('#rr').checked?2:1,rake,rakeCap:rake>0?cap:0};}
-function treeKey(){const t=treeCfg();return t.bets.map(b=>b.join('/')).join(';')+'|'+t.raises[0].join('/')+'|'+t.maxRaise+'|'+t.rake+'|'+t.rakeCap+'|'+($('#donk').checked?1:0);}
+function treeCfgOf(o){const rz=sizesOf(o.bX,[0.5]).slice(0,1),rake=Math.max(0,Math.min(20,parseFloat(o.rake)||0))/100,cap=Math.max(0,parseFloat(o.rakeCap)||0);
+  return{bets:[sizesOf(o.bF,[0.33]),sizesOf(o.bT,[0.66]),sizesOf(o.bR,[0.66])],raises:[rz,rz,rz],maxRaise:o.rr?2:1,rake,rakeCap:rake>0?cap:0};}
+function treeCfg(){return treeCfgOf(getInputs());}
+function treeKeyOf(o){const t=treeCfgOf(o);return t.bets.map(b=>b.join('/')).join(';')+'|'+t.raises[0].join('/')+'|'+t.maxRaise+'|'+t.rake+'|'+t.rakeCap+'|'+(o.donk?1:0);}
 /* ---------- hai cây cược dựng sẵn: Cơ bản (33/75 · 66 · 66) và Đầy đủ (33/50/75 · 66/125 · 66/125) ---------- */
 const TREES={std:{bF:'33, 75',bT:'66',bR:'66',t:'Flop 33%, 75% · turn và river 66%. Giải nhanh.'},full:{bF:'33, 50, 75',bT:'66, 125',bR:'66, 125',t:'Flop 33%, 50%, 75% · turn và river 66%, 125%. Spot chưa có trong kho sẽ giải lâu hơn khoảng 3 đến 4 lần.'}};
 function treeOf(){const k=treeCfg().bets.map(b=>b.join('/')).join(';');return k==='0.33/0.75;0.66;0.66'?'std':k==='0.33/0.5/0.75;0.66/1.25;0.66/1.25'?'full':'';}
@@ -1807,8 +1951,8 @@ function solBase(){const s=sc(),tc=treeCfg(),pot=parseFloat($('#potIn').value),s
 function savedBoards(){const b=solBase(),o=[];if(!b)return o;store.meta.forEach(m=>{if(m.expl<=1.05&&Array.isArray(m.board)&&keyBase(m.key)===b)o.push(m.board);});return o;}
 function storeOffer(job,run,m){ // lưu lời giải vừa xong nếu nó tốt hơn bản đang có
   if(!(m.iter>=10)||!(m.expl<=5)||!m.snap||!run.info)return;
-  const meta={key:job.key,T:run.info.T,R:run.info.R,expl:m.expl,iter:m.iter,ms:m.ms,mem:run.info.mem,nodes:run.info.nodes,nH:run.info.nH,when:Date.now(),board:job.cb.board,label:job.label},old=store.meta.get(job.key),us=x=>x.expl<=1.05;
-  if(old){const a=us(meta),b=us(old),better=a&&!b?true:a===b?(a?(meta.T*meta.R>old.T*old.R||(meta.T*meta.R===old.T*old.R&&meta.expl<old.expl)):meta.expl<old.expl):false;if(!better)return;}
+  const meta={key:job.key,T:run.info.T,R:run.info.R,expl:m.expl,iter:m.iter,ms:m.ms,mem:run.info.mem,nodes:run.info.nodes,nH:run.info.nH,when:Date.now(),board:job.cb.board,label:job.label,ev2:1},old=store.meta.get(job.key),us=x=>x.expl<=1.05;
+  if(old){const a=us(meta),b=us(old),better=a&&(!b||(!old.ev2&&!old.lib&&meta.T*meta.R>=old.T*old.R))?true:a===b?(a?(meta.T*meta.R>old.T*old.R||(meta.T*meta.R===old.T*old.R&&meta.expl<old.expl)):meta.expl<old.expl):false;if(!better)return;}
   let packed;try{packed=mapSnapSuits(packSnap(m.snap),job.cb.perm);}catch(_){return;}
   storePut(job.key,{meta,snap:packed});renderStoreNote();
 }
@@ -2228,7 +2372,9 @@ function renderTrain(){
   G.innerHTML=h;drawTable($('#trTable'),{cls,tag,mid,bub,heroAt:isPre?q.H:q.names[q.hero],pick:()=>{}});
 }
 function trainSolve(){if(tr.quick){$('#acc').value='9x6';$('#tgt').value='1';}solve();renderTrain();}
-function spotKey(){const s=sc();return getFormat().id+'|'+s.oop+'|'+s.ip+'|'+sv.type+'|'+sv.board.join(',')+'|'+(parseFloat($('#potIn').value)||0)+'|'+(parseFloat($('#stackIn').value)||0)+'|'+treeKey()+'|'+(sv.custom?strHash(sv.custom.oop+'#'+sv.custom.ip):'');}
+function spotKeyOf(st){const O=getFormat().order,a=st.picks[0],b=st.picks[1],ab=O.indexOf(a)<O.indexOf(b),s=scenario(ab?a:b,ab?b:a,st.type);
+  return getFormat().id+'|'+s.oop+'|'+s.ip+'|'+st.type+'|'+st.board.join(',')+'|'+(parseFloat(st.pot)||0)+'|'+(parseFloat(st.stack)||0)+'|'+treeKeyOf(st.set)+'|'+(st.custom?strHash(st.custom.oop+'#'+st.custom.ip):'');}
+function spotKey(){return spotKeyOf(spotState());}
 function trAutoSolve(){ // tự giải spot ngay khi bài sau flop cần lời giải; mỗi spot chỉ tự thử một lần
   clearTimeout(tr.autoT);
   tr.autoT=setTimeout(()=>{if(tr.mode==='pre'||(tr.mode==='rev'&&!(tr.revCur&&tr.revCur.m==='post'))||$('#view-train').hidden||trPostReady()||sv.running)return;const s=sc(),c=rangeCombos(s),k=spotKey();
@@ -2267,7 +2413,9 @@ document.addEventListener('keydown',e=>{if($('#view-train').hidden||e.ctrlKey||e
   if(e.key>='1'&&e.key<='9'){trAnswer(+e.key-1);}
   else if(e.key===' '||e.key==='Enter'){const ctl=e.target.closest&&e.target.closest('button,a,summary,label');if(ctl&&!(ctl.dataset&&ctl.dataset.k!==undefined))return;if(tr.q&&(tr.q.state==='fb'||tr.q.state==='end')){e.preventDefault();trNext();}}});
 function trSync(){ // gọi khi lời giải thay đổi (bắt đầu giải, giải xong, bị xoá)
-  if(tr.mode==='pre'||(tr.mode==='rev'&&!(tr.revCur&&tr.revCur.m==='post')))return;renderTrOpts();
+  if(tr.mode==='pre'||(tr.mode==='rev'&&!(tr.revCur&&tr.revCur.m==='post')))return;
+  if($('#view-train').hidden){tr.q=null;return;} // tab Luyện tập đang ẩn: đợi mở tab mới chia ván, không chạy ngầm
+  renderTrOpts();
   if(!tr.q||tr.q.type!=='post'||!trPostReady()){if(trPostReady())trNew();else{tr.q={type:'needsol'};renderTrain();trAutoSolve();}}
 }
 trLoad();
@@ -2372,11 +2520,11 @@ $('#stFind').addEventListener('click',e=>{const b=e.target.closest('[data-drill]
   showView('train');try{location.hash='train';}catch(_){ }renderTrOpts();trNew();});
 $('#stReset').addEventListener('click',()=>{LOG=[];DAILY={};logSave();dSave();renderStats();});
 /* ---------- sao lưu tiến bộ ra file, nhập lại ở máy hoặc trình duyệt khác ---------- */
-function backupText(){return JSON.stringify({app:'gtolab',v:1,when:Date.now(),train:{stats:tr.stats,hist:tr.hist},log:LOG,daily:DAILY,review:REV,ranges:SAVED_R});}
+function backupText(){return JSON.stringify({app:'gtolab',v:1,when:Date.now(),train:{stats:tr.stats,hist:tr.hist},log:LOG,daily:DAILY,review:REV,ranges:SAVED_R,hands:window.HRTAB?window.HRTAB.dump():[]});}
 function backupApply(txt){
   let o;try{o=JSON.parse(txt);}catch(_){o=null;}
   if(!o||o.app!=='gtolab')return{err:'Không đọc được: đây không phải dữ liệu sao lưu của trang này.'};
-  let nl=0,nr=0,ng=0;
+  let nl=0,nr=0,ng=0,nh=0;
   if(Array.isArray(o.log)){const seen={};LOG.forEach(r=>{seen[r.t+'|'+r.st+'|'+r.pos]=1;});
     for(const r of o.log){if(!logOK(r))continue;const k=r.t+'|'+r.st+'|'+r.pos;if(seen[k])continue;seen[k]=1;LOG.push({t:r.t,d:r.d,f:String(r.f||''),m:r.m,st:r.st,pos:r.pos,sit:String(r.sit||'').slice(0,12),v:r.v,p:r.p,l:r.l||0,g:r.g||null});nl++;}
     LOG.sort((a,b)=>a.t-b.t);if(LOG.length>LOGMAX)LOG=LOG.slice(-LOGMAX);logSave();}
@@ -2384,27 +2532,30 @@ function backupApply(txt){
   dFill();dSave();
   if(Array.isArray(o.review)){const sig={};REV.forEach(x=>{sig[x.sig]=1;});for(const x of o.review){if(revOK(x)&&!sig[x.sig]){sig[x.sig]=1;REV.push(x);nr++;}}if(REV.length>300)REV.splice(0,REV.length-300);revSave();revBadge();}
   if(o.ranges&&typeof o.ranges==='object'){for(const k in o.ranges){const x=o.ranges[k];if(k.length<60&&x&&typeof x.oop==='string'&&typeof x.ip==='string'&&x.oop.length<6000&&x.ip.length<6000&&!SAVED_R[k]){SAVED_R[k]={oop:x.oop,ip:x.ip};ng++;}}rSave();}
+  if(Array.isArray(o.hands)&&window.HRTAB)nh=window.HRTAB.merge(o.hands);
   const ts=o.train&&o.train.stats;
   if(ts&&Array.isArray(ts.counts)&&ts.counts.length===5&&ts.counts.every(z=>z>=0)&&ts.n>tr.stats.n&&typeof ts.pts==='number'){tr.stats={n:ts.n,pts:ts.pts,loss:+ts.loss||0,counts:ts.counts.slice(),streak:+ts.streak||0,best:+ts.best||0};
     tr.hist=Array.isArray(o.train.hist)?o.train.hist.filter(h=>h&&Number.isInteger(h.v)&&h.v>=0&&h.v<=4&&typeof h.pts==='number').slice(0,12).map(h=>({v:h.v,hand:String(h.hand||'').slice(0,6),spot:String(h.spot||'').slice(0,60),act:String(h.act||'').slice(0,40),pts:h.pts})):[];tr.lastAvg=0;trSave();}
-  return{nl,nr,ng};
+  return{nl,nr,ng,nh};
 }
 const bkMsg=t=>{$('#bkMsg').textContent=t;$('#bkMsg').hidden=false;};
 const bkCopy=()=>{const el=$('#bkTxt'),ok=()=>bkMsg('Đã sao chép bản sao lưu. Dán vào một file văn bản (ví dụ gto-lab-sao-luu.json) để giữ.'),no=()=>{el.focus();el.select();bkMsg('Trình duyệt không cho sao chép tự động. Nội dung ô bên dưới đã được bôi chọn: bấm Ctrl+C (máy Mac: Cmd+C) để sao chép.');};
   try{navigator.clipboard.writeText(el.value).then(ok,no);}catch(_){no();}};
-$('#bkDown').addEventListener('click',()=>{const txt=backupText(),name='gto-lab-sao-luu-'+dayStr(Date.now())+'.json',inViewer=/claudeusercontent\.com$/.test(location.hostname),sum=LOG.length+' quyết định, '+Object.keys(DAILY).length+' ngày, '+REV.length+' ván chờ ôn';
+$('#bkDown').addEventListener('click',()=>{const txt=backupText(),name='gto-lab-sao-luu-'+dayStr(Date.now())+'.json',inViewer=/claudeusercontent\.com$/.test(location.hostname),sum=LOG.length+' quyết định, '+Object.keys(DAILY).length+' ngày, '+REV.length+' ván chờ ôn'+(window.HRTAB?', '+window.HRTAB.dump().length+' ván trong sổ':'');
   if(!inViewer)try{const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));document.body.appendChild(a);a.click();a.remove();}catch(_){}
   $('#bkTxt').value=txt;$('#bkMore').open=true;
   bkMsg(inViewer?'Khung xem trong Claude không cho trang tải file về. Bản sao lưu ('+sum+') nằm trong ô bên dưới: bấm Sao chép rồi dán vào một file văn bản để giữ.':'Đã tạo bản sao lưu '+name+' ('+sum+'). Nếu trình duyệt không tải file về, hãy bấm Sao chép ở ô bên dưới và dán vào một file.');});
 $('#bkCopy').addEventListener('click',()=>{if(!$('#bkTxt').value)$('#bkTxt').value=backupText();bkCopy();});
-function bkDone(r){if(r.err){bkMsg(r.err);return;}bkMsg('Đã nhập: thêm '+r.nl+' quyết định, '+r.nr+' ván chờ ôn, '+r.ng+' bộ range tự sửa. Dữ liệu trùng với cái đang có được bỏ qua.');renderStats();renderScore();}
+function bkDone(r){if(r.err){bkMsg(r.err);return;}bkMsg('Đã nhập: thêm '+r.nl+' quyết định, '+r.nr+' ván chờ ôn, '+r.nh+' ván trong sổ, '+r.ng+' bộ range tự sửa. Dữ liệu trùng với cái đang có được bỏ qua.');renderStats();renderScore();}
 $('#bkFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(!f)return;if(f.size>8e6){bkMsg('File quá lớn, không phải bản sao lưu của trang này.');return;}
   const rd=new FileReader();rd.onload=()=>bkDone(backupApply(String(rd.result||'')));rd.onerror=()=>bkMsg('Không đọc được file.');rd.readAsText(f);e.target.value='';});
 $('#bkPaste').addEventListener('click',()=>{const t=$('#bkTxt').value.trim();if(!t){bkMsg('Hãy dán nội dung bản sao lưu vào ô bên dưới trước.');return;}bkDone(backupApply(t));});
 logLoad();
 /* ---------- tab ---------- */
 let curView='preflop';
-function showView(v){if(v!=='flop'&&v!=='train'&&v!=='bot'&&v!=='stats')v='preflop';if(v==='flop'||v==='train')libLoad();curView=v;['preflop','flop','train','bot','stats'].forEach(n=>{$('#view-'+n).hidden=n!==v;$('#tab-'+n).setAttribute('aria-selected',n===v);});
+const VIEWS=['preflop','flop','hand','train','bot','stats'];
+function showView(v){if(!VIEWS.includes(v))v='preflop';if(v==='flop'||v==='train')libLoad();curView=v;VIEWS.forEach(n=>{$('#view-'+n).hidden=n!==v;$('#tab-'+n).setAttribute('aria-selected',n===v);});
+  if(window.HRTAB){if(v==='hand')window.HRTAB.show();else window.HRTAB.hide();}
   if(v==='train'){renderTrOpts();renderScore();if(!tr.q)trNew();else if(tr.mode!=='pre')trSync();}
   if(v==='stats')renderStats();}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;showView(b.dataset.view);try{location.hash=b.dataset.view;}catch(_){}});
@@ -2421,6 +2572,7 @@ function applyFormat(id,silent){
     :'Chart tham khảo theo lý thuyết solver cho <b>8-max, 100bb, open 2.5bb (SB 3bb)</b>. Đây là bộ range tôi tự soạn, làm tròn tần suất theo bậc 25%, không phải dữ liệu của GTO Wizard.'+MWNOTE;
   pre.hero='BTN';pre.sit={kind:'rfi'};sv.picks=['BTN',last];sv.type='SRP';renderPre();scenarioChanged();
   tr.seat='any';tr.heroSeat='BTN';tr.q=null;if(!silent&&!$('#view-train').hidden){renderTrOpts();trNew();}
+  if(window.HRTAB)window.HRTAB.format();
 }
 $('#fmtSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.f!==getFormat().id)applyFormat(b.dataset.f);});
 /* ---------- nhớ cài đặt qua các lần mở trang ---------- */
@@ -2452,10 +2604,21 @@ const saved0=setRestore();
 if(!saved0&&window.matchMedia&&window.matchMedia('(max-width:760px)').matches)$('#acc').value='9x6';
 $('#buildNote').textContent='Bản cập nhật '+BUILD+'.';
 storeInit();renderStoreNote();revBadge();
+/* ---------- cầu nối cho tab Xem lại ván (hand.js) ---------- */
+function openSpot(st,path,cell,q){ // mở đúng một điểm của ván thật trong tab Giải flop; q = mức chất lượng của lời giải đang có, để không phải giải lại
+  applySpot(st);showView('flop');try{location.hash='flop';}catch(_){}
+  const a=$('#acc').value,t=$('#tgt').value;if(q){$('#acc').value='9x6';$('#tgt').value='1';}
+  solve();$('#acc').value=a;$('#tgt').value=t;sv.path=path.slice();if(cell>=0){sv.cell=cell;sv.pin=cell;}
+}
+function openPre(H,s,cell){pre.hero=H;pre.sit=s;if(cell>=0)pre.cell=cell;renderPre();showView('preflop');try{location.hash='preflop';}catch(_){}}
+window.GTOLAB={$,fmt,pc,esc,tipA,card,cardHTML,RANK_CH,SUIT_SYM,SUIT_CLS,COL,comboCell,handInfo,snd,sndAct,motionOK,isPhone,mobNudge,makeGrid,paint,gradient,eqColor,bestHTML,evHTML,drawTable,preData,toCombos,actShort,actLong,actMeta,
+  VERD,TAG,STLAB,grade,tagOf,revAdd,Engine,storeGet,storeOffer,memCap,getInputs,treeCfgOf,spotKeyOf,TREES,libFull,applyFormat,showView,openSpot,openPre,dayStr,dayLabel,
+  savedRange:k=>{const x=SAVED_R[k];return x&&typeof x.oop==='string'&&typeof x.ip==='string'?x:null;}};
 showView(location.hash.slice(1)||(saved0&&typeof saved0.view==='string'?saved0.view:'')||'preflop');
 })();
 
 </script>
 <script src="bot.js"></script>
+<script src="hand.js"></script>
 </body>
 </html>
