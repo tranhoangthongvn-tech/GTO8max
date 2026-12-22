@@ -471,10 +471,10 @@ function drawStage(){
   for(let i=c;i>=0;i--){const y=S[i];if(y.t==='d'||y.st!==st)break;if(!bub[y.seat]&&y.k!=='f')bub[y.seat]=y.st<0?y.lab+' '+fmt(y.to,1):y.k==='x'?'Check':(y.o.allin?'All-in':y.k==='b'?'Bet':y.k==='r'?'Raise':'Call')+' '+fmt(y.k==='c'?y.o.amt:y.o.to,1);}
   S.forEach((y,i)=>{if(i<=c&&y.t==='a'&&y.k!=='f'&&y.seat!==H.hero&&!a.out[y.seat])cls[y.seat]='vill';});
   const nx=c+1<S.length?(S[c+1].t==='a'?S[c+1].seat:null):R.next?(R.next.t==='pre'?R.next.cands[0].s:R.next.t==='post'?R.next.seat:null):null;if(nx)cls[nx]=(cls[nx]||'')+' turn';
-  G.drawTable($('#hrTable'),{cls,tag,bub,heroAt:H.hero,mid:'<b class="potv">Pot '+bb(a.pot)+'</b>'+(end&&R.end?({walk:'mọi người fold',out:'bạn đã fold',allin:'all-in',fold:'ván kết thúc',show:'showdown'})[R.end.t]:st<0?'preflop':STN[st].toLowerCase()),pick:p=>{if(p===U.H.hero)return;mark();U.H.hero=p;refresh(U.cur);}});
-  const g='<span class="cd big ghost">?</span>',isNew=stage.b!==bd.join()&&bd.length;
-  let h='<div><div class="lbl">Board</div><div class="board">'+(bd.length?bd.map((x,i)=>'<span class="cd big '+SUIT_CLS[x&3]+(isNew&&i>=bd.length-(st===0?3:1)&&s&&s.t==='d'?(st?' flip':' deal'):'')+'">'+RANK_CH[x>>2]+'<i>'+SUIT_SYM[x&3]+'</i></span>').join(''):'<span class="note">Chưa chia flop</span>')+'</div></div>';
-  h+='<div><div class="lbl">Bài của bạn</div><div class="board hero" id="hrMine" style="cursor:pointer">'+(H.cards?hi(H.cards).map(x=>cardHTML(x,true)).join(''):g+g)+'</div>'+(H.cards&&bd.length>=3?'<p class="hdesc">'+esc((G.handInfo(H.cards,bd)||{d:''}).d)+'</p>':'')+'</div>';
+  const isNew=stage.b!==bd.join()&&bd.length,tb=bd.length?'<div class="board tb" aria-label="Bài chung">'+bd.map((x,i)=>'<span class="cd big '+SUIT_CLS[x&3]+(isNew&&i>=bd.length-(st===0?3:1)&&s&&s.t==='d'?(st?' flip':' deal'):'')+'">'+RANK_CH[x>>2]+'<i>'+SUIT_SYM[x&3]+'</i></span>').join('')+'</div>':''; // bài chung nằm giữa bàn
+  G.drawTable($('#hrTable'),{cls,tag,bub,heroAt:H.hero,mid:'<b class="potv">Pot '+bb(a.pot)+'</b>'+(end&&R.end?({walk:'mọi người fold',out:'bạn đã fold',allin:'all-in',fold:'ván kết thúc',show:'showdown'})[R.end.t]:st<0?'preflop':STN[st].toLowerCase())+tb,pick:p=>{if(p===U.H.hero)return;mark();U.H.hero=p;refresh(U.cur);}});
+  const g='<span class="cd big ghost">?</span>';
+  const h='<div class="board hero" id="hrMine" style="cursor:pointer" aria-label="Bài của bạn">'+(H.cards?hi(H.cards).map(x=>cardHTML(x,true)).join(''):g+g)+'</div>'+(H.cards&&bd.length>=3?'<p class="hdesc">'+esc((G.handInfo(H.cards,bd)||{d:''}).d)+'</p>':'');
   stage.b=bd.join();$('#hrSide').innerHTML=h;
   const fr=frames(),pos=fr.filter(i=>i<=c).length;
   $('#hrCap').innerHTML=c<0?'Đầu ván, chưa ai hành động.':'Bước '+pos+'/'+fr.length+' · <b>'+(s.t==='d'?STN[s.st]+' '+s.cards.map(cTxt).join(' '):esc(s.seat+(s.hero?' (bạn)':'')+' '+(s.st<0?s.lab+(s.k==='f'?'':' '+bb(s.to)):lab2(s.o).filter(Boolean).join(' '))))+'</b>';
