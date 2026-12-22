@@ -487,7 +487,7 @@ function workerMain(self){
   async function crew(cfg,n){const urls=[]; // luồng con tạo từ blob dựng lại ngay trong luồng này, không được thì từ địa chỉ của chính nó
     try{if(typeof engineSrc==='function')urls.push(URL.createObjectURL(new Blob([engineSrc()],{type:'text/javascript'})));}catch(_){}
     if(self.location&&self.location.href)urls.push(self.location.href);
-    for(const u of urls){const t=await crewOf(u,cfg,n);if(t||killed)return t;}return null;}
+    for(const u of urls){const t=await crewOf(u,cfg,n);if(u!==(self.location&&self.location.href))URL.revokeObjectURL(u);if(t||killed)return t;}return null;}
   function crewOf(url,cfg,n){return new Promise(res=>{
     const ws=[];let ok=0,hi=0,done=false,wait=null,wasm=true;
     const end=r=>{if(done)return;done=true;if(!r)ws.forEach(w=>{try{w.terminate();}catch(_){}});res(r);};
