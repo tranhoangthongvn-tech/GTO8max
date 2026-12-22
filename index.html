@@ -275,6 +275,7 @@ details[open] summary{margin-bottom:8px;color:var(--ink)}
     </div>
     <div class="panel">
       <div class="lbl" style="margin-bottom:10px"><span class="stepn">3</span>Giải</div>
+      <div class="fld" style="margin-bottom:10px"><span>Cây cược</span><div class="seg" id="treeSeg"><button type="button" data-tree="std" aria-pressed="true">Cơ bản</button><button type="button" data-tree="full" aria-pressed="false">Đầy đủ</button></div><p class="note" id="treeNote" style="margin-top:4px"></p></div>
       <div class="row"><button class="btn go" id="solveBtn">Giải flop này</button><button class="btn stop" id="stopBtn" hidden>Dừng</button></div>
       <details id="adv" style="margin-top:10px"><summary>Tuỳ chỉnh size cược, rake và độ chính xác</summary>
       <div class="row">
@@ -1432,7 +1433,7 @@ function renderSolSetup(){
   // flop
   let bh='';for(let k=0;k<3;k++)bh+=sv.board[k]!==undefined?cardHTML(sv.board[k],true):'<span class="cd big ghost">?</span>';$('#boardShow').innerHTML=bh;
   let ph='';for(const su of [3,2,1,0])for(let r=12;r>=0;r--){const c=r*4+su;ph+='<button type="button" class="'+SUIT_CLS[su]+(sv.board.includes(c)?' on':'')+'" data-c="'+c+'" aria-label="'+RANK_CH[r]+SUIT_SYM[su]+'"><b>'+RANK_CH[r]+'</b><i>'+SUIT_SYM[su]+'</i></button>';}
-  $('#picker').innerHTML=ph;
+  $('#picker').innerHTML=ph;renderStoreNote();
 }
 function actShort(a){return a.k==='x'?'Check':a.k==='f'?'Fold':a.k==='c'?'Call':a.allin?'All-in':a.k==='b'?'Bet '+a.pct+'%':'Raise '+fmt(a.amt);}
 function actLong(a){return a.k==='x'?'Check':a.k==='f'?'Fold':a.k==='c'?'Call '+fmt(a.amt)+'bb':a.allin?'All-in '+fmt(a.amt)+'bb':a.k==='b'?'Bet '+a.pct+'% · '+fmt(a.amt)+'bb':'Raise lên '+fmt(a.amt)+'bb';}
@@ -1676,7 +1677,12 @@ function setInputs(o,treeOnly){if(!o||typeof o!=='object')return;
 function treeCfg(){const rz=sizes('#bX',[0.5]).slice(0,1),rake=Math.max(0,Math.min(20,parseFloat($('#rake').value)||0))/100,cap=Math.max(0,parseFloat($('#rakeCap').value)||0);
   return{bets:[sizes('#bF',[0.33]),sizes('#bT',[0.66]),sizes('#bR',[0.66])],raises:[rz,rz,rz],maxRaise:$('#rr').checked?2:1,rake,rakeCap:rake>0?cap:0};}
 function treeKey(){const t=treeCfg();return t.bets.map(b=>b.join('/')).join(';')+'|'+t.raises[0].join('/')+'|'+t.maxRaise+'|'+t.rake+'|'+t.rakeCap+'|'+($('#donk').checked?1:0);}
-function syncTreeUI(){ // ô tick overbet phản ánh hai ô bet turn và river; dòng đầu trang ghi mức rake đang dùng
+/* ---------- hai cây cược dựng sẵn: Cơ bản (33/75 · 66 · 66) và Đầy đủ (33/50/75 · 66/125 · 66/125) ---------- */
+const TREES={std:{bF:'33, 75',bT:'66',bR:'66',t:'Flop 33%, 75% · turn và river 66%. Giải nhanh.'},full:{bF:'33, 50, 75',bT:'66, 125',bR:'66, 125',t:'Flop 33%, 50%, 75% · turn và river 66%, 125%. Spot chưa có trong kho sẽ giải lâu hơn khoảng 3 đến 4 lần.'}};
+function treeOf(){const k=treeCfg().bets.map(b=>b.join('/')).join(';');return k==='0.33/0.75;0.66;0.66'?'std':k==='0.33/0.5/0.75;0.66/1.25;0.66/1.25'?'full':'';}
+function setTree(id){const T=TREES[id];if(!T||treeOf()===id)return;$('#bF').value=T.bF;$('#bT').value=T.bT;$('#bR').value=T.bR;syncTreeUI();if(id==='full')libFull();boardChanged();}
+function syncTreeUI(){
+  const tk=treeOf();$('#treeSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tree===tk));$('#treeNote').textContent=tk?TREES[tk].t:'Bạn đang dùng cỡ cược tự chỉnh ở mục bên dưới.'; // ô tick overbet phản ánh hai ô bet turn và river; dòng đầu trang ghi mức rake đang dùng
   const has=id=>sizes(id,[]).some(x=>x>1.001);$('#ob').checked=has('#bT')&&has('#bR');
   const t=treeCfg(),F=getFormat();
   $('#fmtNote').textContent=(F.id==='str'?'Stack 200bb · SB 0.5 / BB 1 / straddle 2bb':'Stack '+F.stack+'bb · SB 0.5 / BB 1'+(F.deep?' · chart xấp xỉ':''))+' · '+(t.rake>0?'rake '+fmt(t.rake*100,2)+'%'+(t.rakeCap>0?', trần '+fmt(t.rakeCap,2)+'bb':'')+' (sau flop)':'không rake');
@@ -1686,14 +1692,15 @@ const store={mem:new Map(),meta:new Map(),db:null,dbChecked:false,lib:null,libRe
 function idbReq(name,mode,fn){return new Promise(res=>{if(!store.db){res(null);return;}try{const rq=fn(store.db.transaction(name,mode).objectStore(name));rq.onsuccess=()=>res(rq.result);rq.onerror=()=>res(null);}catch(_){res(null);}});}
 // thư viện giải sẵn (vài MB) chỉ tải khi cần: mở tab Giải flop, Luyện tập, hoặc khi tra kho
 function storeInit(){storeInit2();}
-function libLoad(){if(store.libStarted)return store.libReady;store.libStarted=true;
-  store.libReady=new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res();}};
-    try{const el=document.createElement('script');el.src='library.js';el.async=true;
-      el.onload=()=>{try{const L=window.GTO_LIB;if(L&&L.spots){store.lib=L.spots;for(const k in L.spots){const m=L.spots[k].meta;if(m&&m.key===k&&!store.meta.has(k))store.meta.set(k,m);}}}catch(_){}fin();renderStoreNote();};
+function libFile(src,name){return new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res();}};
+    try{const el=document.createElement('script');el.src=src;el.async=true;
+      el.onload=()=>{try{const L=window[name];if(L&&L.spots){store.lib=Object.assign(store.lib||{},L.spots);for(const k in L.spots){const m=L.spots[k].meta;if(m&&m.key===k&&!store.meta.has(k))store.meta.set(k,m);}}}catch(_){}fin();renderStoreNote();};
       el.onerror=fin;document.head.appendChild(el);}catch(_){fin();}
-    setTimeout(fin,20000);});
-  return store.libReady;
-}
+    setTimeout(fin,20000);});}
+function libLoad(){if(!store.libStarted){store.libStarted=true;store.libReady=libFile('library.js','GTO_LIB');}
+  return treeOf()==='full'?Promise.all([store.libReady,libFull()]):store.libReady;}
+// kho cho cây đầy đủ nằm ở file riêng, chỉ tải khi người dùng bật cây này
+function libFull(){if(!store.fullStarted){store.fullStarted=true;store.fullReady=libFile('library-full.js','GTO_LIB_FULL');}return store.fullReady;}
 function storeInit2(){
   store.dbReady=new Promise(res=>{let done=false;const fin=db=>{if(done)return;done=true;store.db=db||null;store.dbChecked=true;res();};
     try{const rq=indexedDB.open('gtolab',1);
@@ -1721,7 +1728,7 @@ function storeClear(){store.mem.clear();Array.from(store.meta.keys()).forEach(k=
   if(store.lib)for(const k in store.lib)store.meta.set(k,store.lib[k].meta);renderStoreNote();}
 function renderStoreNote(){
   let own=0,lib=0;store.meta.forEach(m=>{if(m.lib)lib++;else own++;});
-  $('#storeNote').innerHTML='Kho lời giải flop: <b class="num">'+own+'</b> spot bạn đã giải'+(lib?', <b class="num">'+lib+'</b> spot giải sẵn kèm trang':'')+'. Spot đã có trong kho mở lại là dùng ngay, không phải giải lại.'+(store.dbChecked&&!store.db?' Khung xem này không cho lưu lâu dài, nên spot bạn tự giải chỉ giữ tới khi đóng trang.':'');
+  $('#storeNote').innerHTML='Kho lời giải flop: <b class="num">'+own+'</b> spot bạn đã giải'+(lib?', <b class="num">'+lib+'</b> spot giải sẵn kèm trang':'')+'. Riêng cặp ghế, kiểu pot và cây cược đang chọn: <b class="num">'+savedBoards().length+'</b> flop mở là dùng ngay. Spot đã có trong kho mở lại là dùng ngay, không phải giải lại.'+(store.dbChecked&&!store.db?' Khung xem này không cho lưu lâu dài, nên spot bạn tự giải chỉ giữ tới khi đóng trang.':'');
   $('#storeClear').hidden=!own;
   if(typeof tr!=='undefined'&&!$('#view-train').hidden&&tr.mode==='post')renderTrOpts();
 }
@@ -1808,9 +1815,10 @@ $('#resetRange').addEventListener('click',()=>{delete SAVED_R[pairId()];rSave();
 $('#potIn').addEventListener('change',()=>{if(!sv.sol)renderSol();});$('#stackIn').addEventListener('change',()=>{if(!sv.sol)renderSol();});
 $('#solveBtn').addEventListener('click',()=>solve(!!(sv.sol&&sv.sol.final)));
 $('#stopBtn').addEventListener('click',()=>{if(sv.worker){sv.worker.postMessage({type:'stop'});$('#runTxt').textContent='Đang dừng và tổng hợp kết quả…';}});
+$('#treeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTree(b.dataset.tree);});
 $('#ob').addEventListener('change',e=>{['#bT','#bR'].forEach(id=>{const v=$(id).value.split(/[,; ]+/).map(x=>parseFloat(x)).filter(x=>x>0&&x<=500);
   const keep=v.filter(x=>x<=100);$(id).value=(e.target.checked?(keep.length?keep.slice(0,2):[66]).concat(125):(keep.length?keep:[66])).join(', ');});syncTreeUI();});
-$('#adv').addEventListener('change',e=>{if(e.target.id!=='ob')syncTreeUI();});
+$('#adv').addEventListener('change',e=>{if(e.target.id!=='ob')syncTreeUI();if(treeOf()==='full')libFull();renderStoreNote();});
 $('#storeClear').addEventListener('click',storeClear);
 /* ================= LUYỆN TẬP ================= */
 const VERD=[{t:'Tốt nhất',c:'#25a56c'},{t:'Đúng',c:'#4d9be0'},{t:'Thiếu chính xác',c:'#c69328'},{t:'Sai',c:'#c73f3a'},{t:'Sai nặng',c:'#b06bd0'}]; // đã kiểm tra tách màu cho người mù màu trên nền tối
@@ -2070,6 +2078,7 @@ function renderTrOpts(){
     h+='<div class="fld" style="margin-top:12px"><span>Chấm điểm ở street nào (street bỏ chọn máy đánh hộ)</span><div class="seg" id="trSt">'+STN.map((n,i)=>'<button type="button" data-i="'+i+'" aria-pressed="'+tr.streets[i]+'">'+n[0].toUpperCase()+n.slice(1)+'</button>').join('')+'</div></div>';
     h+='<div class="fld" style="margin-top:10px"><span>Dạng bài</span><div class="seg col" id="trDrill">'+[['free','Chơi tự do, đối thủ theo GTO'],['face','Đối thủ bet, tôi xử lý (fold, call hay raise)']].map(k=>'<button type="button" data-d="'+k[0]+'" aria-pressed="'+(tr.drill===k[0])+'">'+k[1]+'</button>').join('')+'</div></div>';
     h+='<div class="fld" style="margin-top:10px"><span>Khi bạn bet hoặc raise, đối thủ sẽ</span><div class="seg" id="trOpp">'+[['gto','Theo GTO'],['call','Luôn call'],['raise','Luôn raise lại']].map(k=>'<button type="button" data-o="'+k[0]+'" aria-pressed="'+(tr.opp===k[0])+'">'+k[1]+'</button>').join('')+'</div></div>';
+    h+='<div class="fld" style="margin-top:10px"><span>Cây cược</span><div class="seg" id="trTree">'+[['std','Cơ bản'],['full','Đầy đủ (thêm bet 50%, overbet)']].map(k=>'<button type="button" data-tree="'+k[0]+'" aria-pressed="'+(treeOf()===k[0])+'">'+k[1]+'</button>').join('')+'</div></div>';
     h+='<div class="checks"><label><input type="checkbox" id="trQuick"'+(tr.quick?' checked':'')+'><span>Giải nhanh (mẫu 9 × 6, dừng ở 1% pot)</span></label></div>';
   }
   h+='<div class="checks"><label><input type="checkbox" id="trSound"'+(SND.on?' checked':'')+'><span>Âm thanh chia bài, đặt cược và chấm điểm</span></label></div>';
@@ -2178,6 +2187,7 @@ $('#trOpts').addEventListener('change',e=>{const t=e.target;
     tr.heroSeat=me;sv.picks=[me,op];scenarioChanged();}});
 $('#trOpts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const g=b.parentElement.id;
   if(b.id==='revClear'){REV=[];revSave();revBadge();tr.revCur=null;renderTrOpts();trNew();return;}
+  if(g==='trTree'){setTree(b.dataset.tree);return;}
   if(g==='trPot'){if(b.dataset.t!==sv.type){sv.type=b.dataset.t;scenarioChanged();}}
   else if(g==='trFlops'){if(b.dataset.b==='saved'){const sb=savedBoards(),cur=canonBoard(sv.board).board.join(),alt=sb.filter(x=>x.join()!==cur),pool=alt.length?alt:sb;if(!pool.length)return;sv.board=pool[rand(pool.length)].slice();}else if(b.dataset.b==='rnd'){const x=[];while(x.length<3){const c=rand(52);if(!x.includes(c))x.push(c);}x.sort((p,q)=>q-p);sv.board=x;}else sv.board=b.dataset.b.split(' ').map(card);boardChanged();}
   else if(g==='trSt'){const i=+b.dataset.i;tr.streets[i]=!tr.streets[i];if(trFirst()<0)tr.streets[i]=true;renderTrOpts();if(trPostReady())trNew();}
