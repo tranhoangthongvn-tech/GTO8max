@@ -201,18 +201,14 @@ function onMsg(m){
   else if(m.type==='progress'){if(!fl||fl.snap)return;if(m.expl!=null){fl.expl=m.expl;if(fl.expl<=4&&(!fl.pq||fl.expl<=fl.pq.at/2))peek(fl);}
     let f=m.iter/500;if(fl.expl>0)f=Math.max(f,Math.min(1,Math.log(100/fl.expl)/Math.log(100/fl.tgt)));
     fl.pct=Math.max(3,Math.min(100,f*100));fl.txt='Đang giải flop · vòng '+m.iter+(fl.expl!=null?' · còn lệch '+fmt(fl.expl,1)+'% pot':'')+' · '+fmt(m.ms/1000,0)+' giây';prog(fl.pct,fl.txt);}
-  else if(m.type==='view'){const q=fl&&!fl.snap?fl.pq:null,x=String(m.id).split('.');if(!q||x[0]!=='k'+q.n)return;m.view.hands=q.hands;if(!q.views[+x[1]])q.got++;q.views[+x[1]]=m.view;if(q.got===q.want){fl.prov=q;pump();}}
+  else if(m.type==='peek'){if(fl&&!fl.snap&&fl.pq&&fl.pq.n===m.id){fl.prov=m.snap;pump();}}
   else if(m.type==='done'){if(!fl)return;fl.snap=m.snap;fl.prov=fl.pq=null;fl.meta={T:fl.run.info?fl.run.info.T:9,R:fl.run.info?fl.run.info.R:6,expl:m.expl,iter:m.iter,ev2:1};G.storeOffer(fl.job,fl.run,m);pump();}
   else if(m.type==='error'){if(fl&&!fl.snap){fl.err=m.msg;killEng();pump();}}
   else if(m.type==='subprog2'){const q=AN.req;if(q&&q.id===m.id){q.pct=Math.max(3,Math.min(100,Math.log(100/Math.max(0.01,m.expl))/Math.log(100/0.3)*100));q.txt='Đang giải '+STN[q.st].toLowerCase()+' '+cTxt(q.card)+' · vòng '+m.iter+' · còn lệch '+fmt(m.expl,1)+'% pot';prog(q.pct,q.txt);}}
   else if(m.type==='sub'){const q=AN.req;if(q&&q.id===m.id){if(!m.part)AN.req=null;m.views.forEach(v=>{v.hands=m.hands;});AN.v[q.st]=Object.assign({},q,{views:m.views,hands:m.hands,expl:m.expl,iter:m.iter,ms:m.ms,part:!!m.part});pump();}}
   else if(m.type==='suberr'){const q=AN.req;if(q&&q.id===m.id){AN.req=null;AN.v[q.st]=Object.assign({},q,{views:null,err:m.msg});pump();}}
 }
-function peek(fl){ // flop còn đang giải: hỏi trước kết quả tạm ở những điểm ván này đi qua
-  const sp=AN.sp,I=fl.run.info;if(!sp||sp.key!==fl.key||!I||!AN.W)return;
-  const m=mapStreet(U.R,0,sp.sz,sp.pot,sp.stack,!sp.donk),n=++AN.n;fl.pq={n,map:m,at:fl.expl,want:m.idx.length+1,got:0,views:[],hands:[{c1:I.hands[0],c2:I.hands[1]},{c1:I.hands[2],c2:I.hands[3]}],st:0,part:true};
-  for(let k=0;k<=m.idx.length;k++)AN.W.postMessage({type:'view',id:'k'+n+'.'+k,path:m.idx.slice(0,k),final:true,advance:false,rv:true});
-}
+function peek(fl){if(!AN.W||!fl.run.info)return;fl.pq={n:++AN.n,at:fl.expl};AN.W.postMessage({type:'peek',id:fl.pq.n});} // flop còn đang giải: xin ảnh chụp tạm để chấm thử
 function ensureFlop(sp,hi){
   let fl=AN.fl;if(fl&&fl.key===sp.key&&!hi)return fl;
   killEng();AN.v=[null,null,null];
@@ -271,7 +267,7 @@ function postRun(H,R,sp){
   const fl=ensureFlop(sp),hero=H.cards?[R.hp,H.cards[0],H.cards[1]]:null;
   if(fl.err){AN.note={err:fl.err};return;}
   if(!fl.snap){AN.wait={st:0,pct:fl.pct,txt:fl.txt};
-    if(fl.pq){const mm=mapStreet(R,0,sp.sz,sp.pot,sp.stack,!sp.donk),q=fl.prov;if(q&&q.map.idx.join()===mm.idx.join()){q.hero=hero;streetGood(q);fill(R,q);}else if(fl.pq.map.idx.join()!==mm.idx.join())peek(fl);}
+    if(fl.prov){const mm=mapStreet(R,0,sp.sz,sp.pot,sp.stack,!sp.donk),q=Object.assign(walkFlop(fl.prov,mm.idx),{st:0,map:mm,hero,part:true});streetGood(q);fill(R,q);}
     return;}
   const m=mapStreet(R,0,sp.sz,sp.pot,sp.stack,!sp.donk),w=walkFlop(fl.snap,m.idx),v0=AN.v[0]=Object.assign(w,{st:0,map:m,hero,key:sp.key,open:sp.can,expl:fl.meta.expl,ev2:!!fl.meta.ev2});
   v0.good=streetGood(v0);v0.clean=v0.good&&m.same;fill(R,v0);
