@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phòng lab GTO 8-max</title>
-<meta name="claude:search" content="Công cụ học poker GTO cho bàn 8-max, stack 200bb có straddle bắt buộc hoặc 100bb thường. Xem chart preflop theo từng vị trí, giải flop bất kỳ giữa hai vị trí bằng solver CFR chạy ngay trong trình duyệt, duyệt tiếp turn và river với mọi lá bài, và luyện tập tình huống có chấm điểm theo tần suất và EV. Giao diện tối, bàn poker hình oval, lưới 13×13 tô màu theo hành động. Còn gọi là poker solver, GTO trainer, range viewer.">
+<meta name="claude:search" content="Công cụ học poker GTO cho bàn 8-max, stack 200bb có straddle bắt buộc hoặc 100bb thường. Xem chart preflop theo từng vị trí, giải flop bất kỳ giữa hai vị trí bằng solver CFR chạy ngay trong trình duyệt, duyệt tiếp turn và river với mọi lá bài, luyện tập tình huống có chấm điểm theo tần suất và EV, và chơi ván Texas Hold'em 2-6 người với bot có gợi ý tiếng Việt. Giao diện tối, bàn poker hình oval, lưới 13×13 tô màu theo hành động. Còn gọi là poker solver, GTO trainer, range viewer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <script>(function(){var F={lt:'family=Baloo+2:wght@600;700;800&family=Nunito:wght@500;600;700;800',dk:'family=Be+Vietnam+Pro:wght@400;500;600&family=Saira+Condensed:wght@500;600;700'};window.gtoFont=function(t){t=t==='dk'?'dk':'lt';if(document.getElementById('gf-'+t))return;var l=document.createElement('link');l.id='gf-'+t;l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?'+F[t]+'&family=JetBrains+Mono:wght@500;700&display=swap';document.head.appendChild(l);};var t='lt';try{t=localStorage.getItem('gtolab.theme')||'lt';}catch(e){}window.gtoFont(t);})();</script>
 <style>
@@ -65,6 +65,7 @@ main{padding:16px 20px 28px;max-width:1500px;margin:0 auto}
     <button role="tab" id="tab-preflop" aria-selected="true" data-view="preflop">Preflop</button>
     <button role="tab" id="tab-flop" aria-selected="false" data-view="flop">Giải flop</button>
     <button role="tab" id="tab-train" aria-selected="false" data-view="train">Luyện tập</button>
+    <button role="tab" id="tab-bot" aria-selected="false" data-view="bot">Chơi bot</button>
     <button role="tab" id="tab-stats" aria-selected="false" data-view="stats">Tiến bộ</button>
   </div>
   <div class="meta"><span id="fmtNote"></span><br>Dùng để học ngoài bàn, không mở khi đang chơi tiền thật.<br><span id="buildNote" style="color:var(--mute)"></span></div>
@@ -431,6 +432,74 @@ details[open] summary{margin-bottom:8px;color:var(--ink)}
   <div class="col right">
     <div class="panel best" id="trScore"></div>
     <div class="panel" id="trHist"></div>
+  </div>
+</section>
+
+<!-- ================= CHƠI VỚI BOT (bot.js) ================= -->
+<style>
+#view-bot{grid-template-columns:minmax(0,1fr) 380px}
+@media (max-width:980px){#view-bot{grid-template-columns:minmax(0,1fr)}}
+#view-bot [hidden]{display:none}
+.bt-gap{margin-top:10px}
+.bt-setup{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.bt-setup h2{font-size:26px}.bt-setup .seg button{flex:1;min-height:40px}.bt-setup .lbl{margin-bottom:6px}
+.table.bt-table{aspect-ratio:auto;height:clamp(430px,46vw,540px);transform:none;margin:0 0 8px}
+.bt-table .felt{inset:7% 5%;border-radius:46%/42%}
+.bt-mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
+.bt-mid>div{display:flex;gap:4px;justify-content:center;min-height:44px}
+.bt-mid .cd.big{font-size:20px;min-width:38px;padding:9px 5px}
+.bt-mid b{display:block;margin-top:8px;font:700 20px/1.1 var(--disp);color:#fff}body.lt .bt-mid b{color:#1d4c39}
+.bt-seat{position:absolute;transform:translate(-50%,-50%);width:122px;padding:6px 5px;border-radius:12px;border:2px solid var(--line);background:var(--panel2);text-align:center;font-size:13px;line-height:1.25;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+body.lt .bt-seat{background:#fff;box-shadow:0 3px 0 #d5dce8}
+.bt-seat>*{display:block}.bt-seat b{font:700 15px/1.15 var(--disp)}.bt-seat small{font-size:11.5px;color:var(--mute)}
+.bt-seat em{font-style:normal;font-size:12px;font-weight:600;min-height:15px}
+.bt-seat.turn{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold)}
+.bt-seat.out{opacity:.5}.bt-seat.me{z-index:1}
+.bt-cards{display:flex!important;gap:3px;justify-content:center;margin:4px 0;min-height:22px}
+.bt-seat.me .cd.big{font-size:22px;min-width:42px;padding:8px 5px}
+.bt-back{width:17px;height:23px;border-radius:4px;border:2px solid #fff;background:#c0566f;box-shadow:0 1px 2px rgba(0,0,0,.35)}
+.bt-seat .bt-d{position:absolute;top:-9px;right:-7px;width:21px;height:21px;border-radius:50%;background:#f4f1e6;color:#222;font:700 12px/21px var(--mono);box-shadow:0 2px 4px rgba(0,0,0,.35)}
+.bt-msg{text-align:center;margin:0 0 10px;min-height:21px;font-weight:600}
+.bt-ctl{display:flex;flex-direction:column;gap:9px}.bt-ctl.off{opacity:.45}
+.bt-ctl .acts{grid-template-columns:repeat(3,minmax(0,1fr));margin:0}.bt-ctl .act{text-align:center;min-height:50px;padding:8px 4px}
+.bt-sizes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.bt-sizes .btn{min-height:42px;padding:6px 2px}
+.bt-ctl input{width:100%;height:32px;margin:0;accent-color:#e58a5f}
+#bt-nextBtn{width:100%;margin-top:10px}
+.bt-ev{margin:10px 0 6px;font-size:13px}.bt-ev th:not(:first-child),.bt-ev td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.bt-ev tr.on td{font-weight:800;background:rgba(255,200,80,.2)}
+#view-bot .stat{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bt-rv{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;padding:9px 0;border-top:1px solid var(--line)}.bt-rv .sev{letter-spacing:0;text-transform:none;font-size:13.5px;line-height:1.3}
+#bt-log{margin:0;padding-left:30px;max-height:220px;overflow:auto;font-size:13px}
+#view-bot .ghead{align-items:center}
+@media (max-width:760px){.tabs button,body.lt .tabs[role=tablist] button{flex:1 1 auto;font-size:13.5px;white-space:nowrap}.bt-seat{width:96px;padding:5px 3px}.bt-seat small{font-size:11px}.table.bt-table{height:450px;margin:0 -6px 6px}.bt-table .felt{inset:6% 3%}.bt-mid .cd.big{font-size:17px;min-width:31px;padding:8px 3px}.bt-mid>div{gap:3px}.bt-seat.me .cd.big{font-size:20px;min-width:38px}}
+</style>
+<section class="view" id="view-bot" aria-labelledby="tab-bot" hidden>
+  <div class="col">
+    <div class="panel">
+      <div class="bt-setup" id="bt-setup">
+        <div><h2>Chơi với bot</h2><p class="note">Texas Hold'em No-Limit, blind 10/20, mỗi người 1.000 chip ảo (50bb). Hết chip thì được tặng lại.</p></div>
+        <div><div class="lbl">Số người chơi, kể cả bạn</div><div class="seg" id="bt-segN"></div></div>
+        <div><div class="lbl">Độ khó</div><div class="seg" id="bt-segD"></div></div>
+        <div class="row"><button type="button" class="btn go" id="bt-goBtn">Bắt đầu</button><button type="button" class="btn" id="bt-back" hidden>Về ván đang chơi</button></div>
+        <p class="note">Gợi ý ở đây dùng bảng range và mô hình EV riêng cho bàn 2 đến 6 người, 50bb, là <b>xấp xỉ</b>. Vì vậy có thể khác chart 8-max ở tab Preflop và lời giải ở tab Giải flop. Ván chơi với bot không tính vào tab Tiến bộ.</p>
+      </div>
+      <div id="bt-game" hidden>
+        <div class="table bt-table" id="bt-table"><div class="felt"></div><div class="bt-mid"><div id="bt-board"></div><b id="bt-pot"></b></div></div>
+        <p class="bt-msg" id="bt-msg" aria-live="polite"></p>
+        <div class="bt-ctl off" id="bt-controls">
+          <div class="acts"><button type="button" class="act" id="bt-bFold" style="background:var(--fold)"><b>Bỏ bài</b></button><button type="button" class="act" id="bt-bCall" style="background:var(--call)"><b>Check</b></button><button type="button" class="act" id="bt-bRaise" style="background:var(--b2)"><b>Tố</b></button></div>
+          <div class="bt-sizes"><button type="button" class="btn bt-pre" data-f="0.5">½ pot</button><button type="button" class="btn bt-pre" data-f="0.75">¾ pot</button><button type="button" class="btn bt-pre" data-f="1">Pot</button><button type="button" class="btn bt-pre" data-f="all">All-in</button></div>
+          <input type="range" id="bt-slider" aria-label="Số chip tố">
+        </div>
+        <button type="button" class="btn go" id="bt-nextBtn" hidden>Ván tiếp theo</button>
+      </div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="panel" id="bt-review" hidden><div class="lbl" style="margin-bottom:8px">Phân tích ván vừa chơi</div><div id="bt-reviewBody"></div></div>
+    <div class="panel best"><div class="lbl">Gợi ý cho bạn</div><div id="bt-coachBody"><p class="note">Bấm <b>Bắt đầu</b> để chơi. Đến lượt bạn, gợi ý sẽ hiện ở đây.</p></div>
+      <div class="row bt-gap"><button type="button" class="btn" id="bt-coachToggle">Tắt gợi ý</button><button type="button" class="btn" id="bt-newBtn" hidden>Bàn mới</button></div></div>
+    <div class="panel"><div class="lbl" style="margin-bottom:8px">Diễn biến ván</div><ol id="bt-log"></ol></div>
   </div>
 </section>
 
@@ -2335,7 +2404,7 @@ $('#bkPaste').addEventListener('click',()=>{const t=$('#bkTxt').value.trim();if(
 logLoad();
 /* ---------- tab ---------- */
 let curView='preflop';
-function showView(v){if(v!=='flop'&&v!=='train'&&v!=='stats')v='preflop';if(v==='flop'||v==='train')libLoad();curView=v;['preflop','flop','train','stats'].forEach(n=>{$('#view-'+n).hidden=n!==v;$('#tab-'+n).setAttribute('aria-selected',n===v);});
+function showView(v){if(v!=='flop'&&v!=='train'&&v!=='bot'&&v!=='stats')v='preflop';if(v==='flop'||v==='train')libLoad();curView=v;['preflop','flop','train','bot','stats'].forEach(n=>{$('#view-'+n).hidden=n!==v;$('#tab-'+n).setAttribute('aria-selected',n===v);});
   if(v==='train'){renderTrOpts();renderScore();if(!tr.q)trNew();else if(tr.mode!=='pre')trSync();}
   if(v==='stats')renderStats();}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;showView(b.dataset.view);try{location.hash=b.dataset.view;}catch(_){}});
@@ -2387,5 +2456,6 @@ showView(location.hash.slice(1)||(saved0&&typeof saved0.view==='string'?saved0.v
 })();
 
 </script>
+<script src="bot.js"></script>
 </body>
 </html>
