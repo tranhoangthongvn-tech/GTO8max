@@ -1,5 +1,6 @@
 /* Chơi với bot: bàn Texas Hold'em 2-6 người, 50bb, có gợi ý bằng tiếng Việt.
-   Chạy độc lập với solver và chart của lab: bảng range và mô hình EV riêng, đều là xấp xỉ. Mọi id trong trang bắt đầu bằng "bt-". */
+   Bot chơi theo mô hình riêng (range theo kiểu người chơi, xấp xỉ). Lời khuyên cho bạn thì dùng chung bảng Preflop và solver với các mục khác.
+   Mọi id trong trang bắt đầu bằng "bt-". */
 (function(){
 'use strict';
 const $=id=>document.getElementById('bt-'+id),view=document.getElementById('view-bot');
@@ -18,14 +19,13 @@ const PERS={
  nit:{n:'Nit',d:'Chặt chẽ, chỉ chơi bài mạnh',pf:[.7,.7],betF:.3,bluffF:.03,def:.75,rz:.6,size:[.5,.66]},
  shark:{n:'Shark',d:'Chơi sát GTO, cân bằng',pf:[1,1],betF:.45,bluffF:.12,def:1,rz:1,size:[.33,1]},
  fish:{n:'Fish',d:'Chơi lỏng, hay limp và theo',pf:[1.3,2.2],betF:.4,bluffF:.08,def:1.3,rz:.8,size:[.3,1.2]},
- station:{n:'Calling Station',d:'Theo gần như mọi thứ, hiếm khi tố',pf:[.5,3],betF:.2,bluffF:.03,def:1.6,rz:.3,size:[.4,.5]},
+ station:{n:'Station',d:'Theo gần như mọi thứ, hiếm khi tố',pf:[.5,3],betF:.2,bluffF:.03,def:1.6,rz:.3,size:[.4,.5]},
  maniac:{n:'Maniac',d:'Tố liên tục, bluff rất nhiều',pf:[2.2,1.5],betF:.75,bluffF:.4,def:1.15,rz:2.5,size:[.8,1.5]}
 };
-const GTO={betF:.45,bluffF:.12,def:1,rz:1};
 const DIFF={easy:{n:'Dễ',nz:.22,pool:['fish','station','fish','maniac','station']},med:{n:'Vừa',nz:.1,pool:['fish','station','nit','maniac','shark']},hard:{n:'Khó',nz:.04,pool:['shark','nit','shark','maniac','nit']}};
 const NAMES=['An','Bình','Châu','Dũng','Hải'];
 const STREETS=['Preflop','Flop','Turn','River'];
-let cfg={n:6,d:'med'},coachOn=true,G=null;
+let cfg={n:6,d:'med'},coachOn=false,G=null;
 
 /* ---------- đánh giá bài ---------- */
 function mk(c,a){let s=c;for(let i=0;i<5;i++)s=s*15+(a[i]||0);return s}
@@ -64,14 +64,13 @@ function drawB(h,board){
  return b;
 }
 
-/* range của người chơi i: mỗi combo có trọng số, độ mạnh (percentile trong range) và điểm draw */
-function comboInfo(i){
- const w=G.ps[i].w,dead=new Set(G.board.map(cid));
- if(i!==0)for(const c of G.ps[0].hole)dead.add(cid(c));
+/* range có trọng số w trên board này: mỗi combo có trọng số, độ mạnh (percentile trong range) và điểm draw */
+function comboInfo(w,board,hole){
+ const dead=new Set(board.map(cid));for(const c of hole)dead.add(cid(c));
  let mx=0;for(let k=0;k<1326;k++)if(w[k]>mx)mx=w[k];
- const L=[],pf=!G.board.length;
+ const L=[],pf=!board.length;
  for(let k=0;k<1326;k++){const C=COMBOS[k];if(w[k]<mx*1e-3||dead.has(C.ia)||dead.has(C.ib))continue;
-  const h=[C.a,C.b];L.push({k,a:C.a,b:C.b,ia:C.ia,ib:C.ib,w:w[k],v:pf?1-RS[C.key]:evalHand(h.concat(G.board)),draw:pf?0:drawB(h,G.board)})}
+  const h=[C.a,C.b];L.push({k,a:C.a,b:C.b,ia:C.ia,ib:C.ib,w:w[k],v:pf?1-RS[C.key]:evalHand(h.concat(board)),draw:pf?0:drawB(h,board)})}
  L.sort((x,y)=>x.v-y.v);let tot=0;for(const x of L)tot+=x.w;
  let cum=0;for(let j=0;j<L.length;){let e=j,sw=0;while(e<L.length&&L[e].v==L[j].v){sw+=L[e].w;e++}const p=(cum+sw/2)/tot;for(let q=j;q<e;q++)L[q].pct=p;cum+=sw;j=e}
  for(const x of L)x.power=Math.min(1,x.pct+x.draw);
@@ -80,17 +79,17 @@ function comboInfo(i){
  return L;
 }
 function mkDist(L,f){const cum=new Float64Array(L.length);let t=0;L.forEach((x,j)=>{t+=x.w*(f?f(x):1);cum[j]=t});return{L,cum,tot:t}}
-function sample(d){const u=Math.random()*d.tot;let lo=0,hi=d.cum.length-1;while(lo<hi){const m=(lo+hi)>>1;if(d.cum[m]<u)lo=m+1;else hi=m}return d.L[lo]}
+function sample(d,rn){const u=rn()*d.tot;let lo=0,hi=d.cum.length-1;while(lo<hi){const m=(lo+hi)>>1;if(d.cum[m]<u)lo=m+1;else hi=m}return d.L[lo]}
 /* equity Monte Carlo so với range (có trọng số) của từng đối thủ */
-function eqRange(hole,board,dists,sims){
+function eqRange(hole,board,dists,sims,rn){
  if(!dists.length)return 1;if(dists.some(d=>!(d.tot>0)))return 1;
  const base=hole.concat(board).map(cid);let w=0,cnt=0;
  for(let s=0;s<sims;s++){
   const used=new Set(base),hs=[];let ok=true;
-  for(const d of dists){let x,t=0;do{x=sample(d);t++}while((used.has(x.ia)||used.has(x.ib))&&t<25);
+  for(const d of dists){let x,t=0;do{x=sample(d,rn);t++}while((used.has(x.ia)||used.has(x.ib))&&t<25);
    if(used.has(x.ia)||used.has(x.ib)){ok=false;break}used.add(x.ia);used.add(x.ib);hs.push([x.a,x.b])}
   if(!ok)continue;
-  const b=board.slice();while(b.length<5){const c=DECK[Math.floor(Math.random()*52)];if(!used.has(cid(c))){used.add(cid(c));b.push(c)}}
+  const b=board.slice();while(b.length<5){const c=DECK[Math.floor(rn()*52)];if(!used.has(cid(c))){used.add(cid(c));b.push(c)}}
   const me=evalHand(hole.concat(b));let best=0,ties=0;
   for(const h of hs){const v=evalHand(h.concat(b));if(v>best){best=v;ties=0}else if(v==best)ties++}
   cnt++;if(me>best)w++;else if(me==best)w+=1/(ties+2);
@@ -147,8 +146,8 @@ seg('segD',Object.entries(DIFF).map(([k,v])=>[k,v.n]),'d');
 function showSetup(on){$('setup').hidden=!on;$('game').hidden=on;$('newBtn').hidden=on;$('back').hidden=!G}
 $('newBtn').onclick=()=>showSetup(true);
 $('back').onclick=()=>showSetup(false);
-$('coachToggle').onclick=()=>{coachOn=!coachOn;$('coachToggle').textContent=coachOn?'Tắt gợi ý':'Bật gợi ý';
- if(!coachOn)$('coachBody').innerHTML='<p class="note">Gợi ý đang tắt. Quyết định của bạn vẫn được chấm sau mỗi ván.</p>';
+$('coachToggle').onclick=()=>{coachOn=!coachOn;$('coachToggle').textContent=coachOn?'Ẩn gợi ý':'Xem gợi ý';$('coachP').classList.toggle('on',coachOn);
+ if(!coachOn)$('coachBody').innerHTML='<p class="anssay" style="margin:0">Tự nghĩ trước, rồi bấm xem gợi ý.</p>';
  else if(heroTurn())coach();else $('coachBody').innerHTML='<p class="note">Gợi ý sẽ hiện khi đến lượt bạn.</p>'};
 $('goBtn').onclick=()=>{newGame();showSetup(false)};
 /* hẹn giờ gắn với đúng bước đi hiện tại: mở bàn mới giữa ván thì các hẹn cũ tự bỏ */
@@ -179,7 +178,8 @@ function setPositions(){const N=n(),lab=new Array(N);
  G.ps.forEach((p,i)=>p.pos=lab[i])}
 
 function startHand(){
- G.hand++;G.over=false;G.board=[];G.street=0;G.dec=[];G.msg='';G.lastAdv=null;
+ G.hand++;G.over=false;G.board=[];G.street=0;G.dec=[];G.msg='';G.C=null;G.root=null;G.sq=[];G.pf={r:[],c:[],l:[]};
+ G.H={id:Date.now().toString(36)+G.hand,hr:new Float32Array(1326).fill(1),chain:Promise.resolve()};
  G.pfR=0;G.lim=0;G.pfOp=-1;G.pfOpPos=null;
  $('log').innerHTML='';$('review').hidden=true;$('nextBtn').hidden=true;
  for(const p of G.ps){if(p.chips<=0){p.chips=START;if(p.hero)G.msg='Bạn được tặng 1.000 chip miễn phí!'}
@@ -203,7 +203,7 @@ function proceed(){
  if(G.toAct.size==0)return later(endStreet,550);
  G.turn=nextActor(G.turn);render();
  const p=cur();
- if(p.hero){G.ready=true;enableControls();if(coachOn)coach()}
+ if(p.hero){G.ready=true;enableControls();think();if(coachOn)coach()}
  else{disableControls();later(()=>botAct(p),600+Math.random()*400)}
 }
 
@@ -211,14 +211,15 @@ function act(i,type,to){
  const p=G.ps[i];
  const pre={toCall:G.cb-p.bet,chips:p.chips,pot:potTotal(),cb:G.cb,street:G.street,ctx:G.street==0?pfCtx(i):null};
  let kind;
- if(type=='fold'){p.folded=true;p.act='Bỏ bài';kind='fold';log(`${p.name} bỏ bài`)}
- else if(type=='call'){const c=Math.min(G.cb-p.bet,p.chips);post(p,c);kind=pre.toCall>0?'call':'check';p.act=c?(p.allIn?'All-in':'Theo '+c):'Check';log(c?`${p.name} theo ${c}`:`${p.name} check`)}
+ if(type=='fold'){p.folded=true;p.act='Fold';kind='fold';log(`${p.name} fold`)}
+ else if(type=='call'){const c=Math.min(G.cb-p.bet,p.chips);post(p,c);kind=pre.toCall>0?'call':'check';p.act=c?(p.allIn?'All-in':'Call '+c):'Check';log(c?`${p.name} call ${c}`:`${p.name} check`)}
  else{const add=Math.min(to-p.bet,p.chips);post(p,add);
   if(p.bet>G.cb){const rs=p.bet-G.cb;if(rs>=G.mr)G.mr=rs;G.cb=p.bet;kind=pre.cb>0?'raise':'bet';
    G.toAct=new Set(G.ps.map((q,j)=>j).filter(j=>j!=i&&!G.ps[j].folded&&!G.ps[j].allIn))}
   else kind='call';
-  p.act=p.allIn?'All-in '+p.bet:(pre.cb?'Tố lên ':'Cược ')+p.bet;log(`${p.name} ${p.act.toLowerCase()}`)}
+  p.act=p.allIn?'All-in '+p.bet:(pre.cb?'Raise ':'Bet ')+p.bet;log(`${p.name} ${p.act.toLowerCase()}`)}
  if(!p.hero&&kind!='fold')updateRange(i,kind,pre);
+ if(pre.street==0){if(kind=='raise')G.pf.r.push(i);else if(kind=='call'&&G.pf.r.length<2)(G.pf.r.length?G.pf.c:G.pf.l).push(i);}else G.sq.push({i,kind,to:p.bet});
  if(pre.street==0){if(kind=='raise'){G.pfR++;if(G.pfR==1){G.pfOp=i;G.pfOpPos=p.pos}}else if(kind=='call'&&G.pfR==0)G.lim++}
  G.toAct.delete(i);
  G.turn=nx(i);
@@ -232,7 +233,7 @@ function updateRange(i,kind,pre){
  if(pre.street==0){const cache={},[wr,wc]=P.pf;
   for(let k=0;k<1326;k++){const key=COMBOS[k].key;const d=cache[key]||(cache[key]=pfDist(pre.ctx,key,wr,wc));
    p.w[k]*=Math.max(.03,kind=='raise'?d.raise:d.call)}return}
- const L=comboInfo(i),mdf=pre.toCall>0?mdfOf(pre.pot,pre.toCall,pre.chips):1;
+ const L=comboInfo(p.w,G.board,G.ps[0].hole),mdf=pre.toCall>0?mdfOf(pre.pot,pre.toCall,pre.chips):1;
  for(const x of L)p.w[x.k]*=Math.max(.03,postP(x.power,x.draw,kind,P,mdf));
 }
 
@@ -242,6 +243,7 @@ function endStreet(){
  if(G.street==3)return showdown();
  G.street++;
  if(G.street==1)G.board.push(G.deck.pop(),G.deck.pop(),G.deck.pop());else G.board.push(G.deck.pop());
+ G.sq=[];G.root={st:G.street,pot:potTotal()};if(G.street==1)for(const p of G.ps)if(!p.hero&&!p.folded){let m=0;for(const x of p.w)if(x>m)m=x;for(let k=0;k<1326;k++)if(p.w[k]<.04*m)p.w[k]=0}
  log(`— ${STREETS[G.street]}: ${G.board.map(cs).join(' ')}`);
  const can=G.ps.map((p,i)=>i).filter(i=>!G.ps[i].folded&&!G.ps[i].allIn);
  G.toAct=new Set(can.length>1?can:[]);
@@ -250,7 +252,7 @@ function endStreet(){
 }
 function winFold(){
  const w=live()[0],pot=potTotal();w.chips+=pot;
- G.result=`${w.name} thắng ${pot} chip (mọi người bỏ bài)`;log(G.result);finish(w.hero?pot:0);
+ G.result=`${w.name} thắng ${pot} chip (mọi người fold)`;log(G.result);finish(w.hero?pot:0);
 }
 function showdown(){
  const L=live();for(const p of L){p.show=true;p.score=evalHand(p.hole.concat(G.board))}
@@ -288,7 +290,7 @@ function botAct(p){
   if(a=='raise')return act(i,'raise',Math.max(d.to||G.cb*3,G.cb+G.mr));
   return act(i,a=='fold'&&!toCall?'call':a);
  }
- const L=comboInfo(i),dr=drawB(p.hole,G.board),pw=Math.min(1,L.pctOf(evalHand(p.hole.concat(G.board)))+dr);
+ const L=comboInfo(p.w,G.board,G.ps[0].hole),dr=drawB(p.hole,G.board),pw=Math.min(1,L.pctOf(evalHand(p.hole.concat(G.board)))+dr);
  const size=()=>{const f=P.size[0]+Math.random()*(P.size[1]-P.size[0]);return Math.round((G.cb+Math.max(G.mr,pot*f))/10)*10};
  if(!toCall){
   if(noisy)return Math.random()<.5?act(i,'call'):act(i,'raise',size());
@@ -306,148 +308,247 @@ function heroLimits(){const p=G.ps[0],max=p.bet+p.chips;return{min:Math.min(max,
 function enableControls(){
  const p=G.ps[0],{min,max,toCall}=heroLimits();
  $('controls').classList.remove('off');$('controls').querySelectorAll('button,input').forEach(b=>b.disabled=false);
- $('bCall').firstElementChild.textContent=toCall?(toCall>=p.chips?'All-in '+toCall:'Theo '+toCall):'Check';
+ $('bCall').firstElementChild.textContent=toCall?(toCall>=p.chips?'All-in '+toCall:'Call '+toCall):'Check';
+ $('bFold').disabled=!toCall; // được check miễn phí thì không có lý do để fold
  const can=p.chips>toCall;
  $('bRaise').disabled=!can;$('slider').disabled=!can;
  view.querySelectorAll('.bt-pre').forEach(b=>b.disabled=!can);
  const sl=$('slider');sl.min=min;sl.max=max;sl.step=10;sl.value=min;updRaise();
 }
 function setSlider(v){const{min,max}=heroLimits();$('slider').value=Math.max(min,Math.min(max,v));updRaise()}
-function updRaise(){$('bRaise').firstElementChild.textContent=(G.cb?'Tố lên ':'Cược ')+$('slider').value}
+function updRaise(){$('bRaise').firstElementChild.textContent=(G.cb?'Raise ':'Bet ')+$('slider').value}
 function disableControls(){$('controls').classList.add('off');$('controls').querySelectorAll('button,input').forEach(b=>b.disabled=true)}
 $('slider').oninput=updRaise;
 view.querySelectorAll('.bt-pre').forEach(b=>b.onclick=()=>{const{max}=heroLimits(),f=b.dataset.f;
  setSlider(f=='all'?max:G.cb+Math.round((potTotal()+(G.cb-G.ps[0].bet))*+f/10)*10)});
-function heroDo(type){if(!heroTurn())return;G.ready=false;const to=+$('slider').value;rec(type,to);disableControls();act(0,type,to)}
+function heroDo(type){if(!heroTurn())return;if(coachOn&&!$('keep').checked){coachOn=false;$('coachP').classList.remove('on');$('coachToggle').textContent='Xem gợi ý';$('coachBody').innerHTML='<p class="anssay" style="margin:0">Tự nghĩ trước, rồi bấm xem gợi ý.</p>'}G.ready=false;const to=+$('slider').value;rec(type,to);disableControls();act(0,type,to)}
 $('bFold').onclick=()=>heroDo('fold');$('bCall').onclick=()=>heroDo('call');$('bRaise').onclick=()=>heroDo('raise');
 
-/* ---------- huấn luyện viên: range + EV ---------- */
-function heroIP(){let last=-1;for(let k=1;k<=n();k++){const j=(G.dealer+k)%n();if(!G.ps[j].folded)last=j}return last==0}
-function analyse(){
- const h=G.ps[0],opps=G.ps.map((p,i)=>i).filter(i=>i&&!G.ps[i].folded);
- const toCall=Math.min(G.cb-h.bet,h.chips),pot=potTotal();
- const infos=opps.map(i=>({i,L:comboInfo(i)}));
- const sims=Math.round(900/Math.max(1,infos.length*.7));
- const eq=eqRange(h.hole,G.board,infos.map(o=>mkDist(o.L)),sims);
- const r={eq,toCall,pot,po:toCall?toCall/(pot+toCall):0,infos,street:G.street,spr:Math.min(h.chips,Math.max(...opps.map(i=>G.ps[i].chips)))/Math.max(1,pot)};
- if(G.street==0){r.key=keyOf(h.hole[0],h.hole[1]);r.pf=pfDist(pfCtx(0),r.key,1,1);return r}
- const R=G.street==3?1:heroIP()?1:.88;r.R=R;
- const max=h.bet+h.chips,opts=[];
- if(toCall>0){opts.push({a:'fold',lbl:'Bỏ bài'});opts.push({a:'call',lbl:toCall>=h.chips?'Theo (all-in)':'Theo '+toCall})}
- else opts.push({a:'call',lbl:'Check'});
- if(h.chips>toCall){
-  if(!G.cb){for(const f of[.33,.66,1]){const to=Math.max(BB,Math.round(pot*f/10)*10);if(to<max)opts.push({a:'raise',to,lbl:`Cược ${Math.round(f*100)}% pot (${to})`})}}
-  else{const to=Math.max(G.cb+G.mr,Math.round(G.cb*3/10)*10);if(to<max)opts.push({a:'raise',to,lbl:'Tố lên '+to})}
-  opts.push({a:'raise',to:max,lbl:'All-in '+max});
+/* ---------- huấn luyện viên ----------
+   Preflop: tra đúng bảng Preflop 100bb của trang. Sau flop còn hai người: giải ngay bằng solver của trang, đúng pot, stack và cỡ cược của ván này.
+   Pot từ ba người, đối thủ đã all-in, hoặc tình huống bảng không có: tính EV theo mô hình, ghi rõ là ước lượng.
+   Mọi phép thử ngẫu nhiên đều có hạt giống lấy từ chính tình huống, nên cùng một tình huống luôn ra cùng một lời khuyên. */
+const LAB=window.GTOLAB,MAP={UTG:'LJ',HJ:'HJ',CO:'CO',BTN:'BTN',SB:'SB',BB:'BB'},SIZES=[.33,.75];
+const labC=c=>(c.r-2)*4+3-c.s,cellOf=h=>LAB.comboCell(labC(h[0]),labC(h[1]));
+const LA=COMBOS.map(C=>{const a=labC(C.a),b=labC(C.b);return[Math.min(a,b),Math.max(a,b)]}),LCELL=LA.map(x=>LAB.comboCell(x[0],x[1])),LIDX=new Map(LA.map((x,k)=>[x[0]*52+x[1],k]));
+function std(f){const id=getFormat().id;setFormat('std');try{return f()}finally{setFormat(id)}} // bảng 100bb không straddle, trả lại loại bàn người dùng đang chọn
+const roundTo=x=>Math.round(x/10)*10;
+function seeded(t){let h=2166136261;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);let a=h>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* tình huống preflop tương ứng trong bảng; null = bảng chưa có */
+function pfSit(){
+ if(n()==2)return null; // bàn hai người: bảng 8-max không có
+ const F=G.pf,P=i=>MAP[G.ps[i].pos],h=G.ps[0],k=F.r.length;
+ if(k==0)return F.l.length||h.pos=='BB'?null:{kind:'rfi'};
+ if(F.l.length)return null;
+ if(k==1)return F.c.length?{kind:'vsopen',vs:P(F.r[0]),caller:P(F.c[0])}:{kind:'vsopen',vs:P(F.r[0])};
+ if(k==2){if(F.r[0]==0)return F.c.length?{kind:'vs3',vs:P(F.r[1]),caller:P(F.c[0])}:{kind:'vs3',vs:P(F.r[1])};return F.c.includes(0)?{kind:'vssq',vs:P(F.r[0]),sq:P(F.r[1])}:null}
+ return k==3&&F.r[1]==0&&F.r[2]==F.r[0]?{kind:'vs4',vs:P(F.r[0])}:null;
+}
+function pfSize(){ // cỡ raise như bảng, co giãn theo cỡ người trước đã raise thật
+ const h=G.ps[0],max=h.bet+h.chips,k=G.pf.r.length,ip=G.pf.r.length?postOrd(0)>postOrd(G.pf.r[k-1]):true;
+ let to=k==0?(h.pos=='SB'&&n()>2?3:2.5)*BB+G.lim*BB:k==1?G.cb*(ip?3:4.4)+G.pf.c.length*G.cb:k==2?G.cb*2.3:Infinity;
+ to=Math.max(roundTo(to),G.cb+G.mr);return to>=max*.5?max:to;
+}
+const postOrd=i=>(i-G.dealer-1+n())%n();
+/* bảng cho từng loại hand: raise và call theo ô 13×13 */
+function pfTable(){
+ const s=pfSit(),h=G.ps[0],H=MAP[h.pos];
+ if(s){const d=std(()=>{try{return LAB.preData(H,s)}catch(_){return null}});if(d&&d.r&&d.c)return{chart:true,sit:s,seat:H,r:d.r,c:d.c,title:d.title}}
+ const c=pfCtx(0),r=new Float32Array(169),l=new Float32Array(169),done=new Uint8Array(169),open=c.nr==0&&n()>2&&h.pos!='BB'?std(()=>LAB.preData(H,{kind:'rfi'})).r:null;
+ COMBOS.forEach((C,k)=>{const i=LCELL[k];if(done[i])return;done[i]=1;const d=pfDist(c,C.key,1,1);
+  if(open&&c.lim>0){r[i]=d.raise>0?open[i]:0;l[i]=open[i]-r[i];if(h.pos=='SB'&&!r[i]&&d.call)l[i]=1;return} // có người limp: không rời range open của bảng
+  r[i]=d.raise;l[i]=d.call});
+ const t={bbopt:'Chưa ai raise, bạn ở BB',limp:G.lim+' người đã limp',vsopen:'Gặp open',vs3bet:'Gặp 3-bet',vs4bet:'Gặp 4-bet trở lên',open:h.pos+' mở đầu, bàn hai người'}[pfDist(c,'AA',1,1).sit];
+ return{chart:false,r,c:l,title:t};
+}
+
+/* ảnh chụp tình huống ngay lúc bạn phải quyết định: tính sau cũng không bị ván đang chạy làm sai */
+function snapDec(){
+ const h=G.ps[0],op=G.ps.map((p,i)=>i).filter(i=>i&&!G.ps[i].folded),pot=potTotal(),toCall=Math.min(G.cb-h.bet,h.chips);
+ const C={H:G.H,st:G.street,pos:h.pos,seat:MAP[h.pos],hole:h.hole.slice(),board:G.board.slice(),pot,toCall,cb:G.cb,mr:G.mr,bet:h.bet,max:h.bet+h.chips,po:toCall?toCall/(pot+toCall):0,
+  opps:op.map(i=>{const p=G.ps[i];return{i,name:p.name,persona:p.persona,pos:p.pos,bet:p.bet,chips:p.chips,allIn:p.allIn,w:Float32Array.from(p.w)}}),ip:op.every(i=>postOrd(0)>postOrd(i))};
+ C.seed=seedOf(C);
+ if(C.st==0){C.tab=pfTable();C.to=pfSize();C.how=C.tab.chart?'chart':'rule';return C}
+ const o=C.opps[0];
+ if(op.length>1||op.length<1){C.how='est';return C}
+ if(o.allIn||!(G.root&&G.root.st==C.st)){C.how='est';return C}
+ // đúng hai người: dựng lại các bước của street này; tiền của người đã bỏ là tiền chết
+ const seq=G.sq.filter(x=>x.i==0||x.i==o.i),dead=G.ps.reduce((a,p,i)=>a+(i==0||i==o.i?0:p.bet),0),hp=postOrd(0)<postOrd(o.i)?0:1;
+ C.hp=hp;C.pot0=(G.root.pot+dead)/BB;C.stk=Math.min(h.bet+h.chips,o.bet+o.chips)/BB;C.at=replay(C,seq.map(x=>({p:x.i==0?hp:1-hp,kind:x.kind,to:x.to})));
+ C.how=C.at&&C.stk>0.4?'solve':'est';return C;
+}
+const seedOf=C=>[C.st,C.hole.map(cid).sort().join('.'),C.board.map(cid).join('.'),C.pot,C.toCall,C.bet,C.max,C.opps.map(o=>o.persona+o.pos+o.bet+'/'+o.chips).join(',')].join('|');
+/* các hành động thật trên street này → trạng thái cược lúc bạn phải quyết định; null nếu thứ tự không phải của ván hai người */
+function replay(C,L){
+ const T=LAB.tree,a=T.stNew(C.pot0,C.stk);
+ for(const x of L){if(a.p!==x.p)return null;const face=a.inv[1-a.p]-a.inv[a.p]>1e-9,k=x.kind=='check'?'x':x.kind=='call'?'c':face?'r':'b';
+  if((k=='x'||k=='b')==face||T.postApply(a,{k,to:Math.min(x.to/BB,C.stk)}))return null}
+ return a.p===C.hp?a:null;
+}
+
+/* ---------- solver: một máy giải, các việc xếp hàng ---------- */
+const ENG={w:null,busy:Promise.resolve(),n:0,idle:0};
+function engJob(fresh,msg,onProg){
+ const run=()=>new Promise((yes,no)=>{
+  clearTimeout(ENG.idle);if(fresh&&ENG.w){ENG.w.terminate();ENG.w=null}
+  const w=ENG.w||(ENG.w=new LAB.Engine()),id=++ENG.n;let t=setTimeout(()=>end(no,new Error('quá lâu')),90000);
+  const end=(f,x)=>{clearTimeout(t);w.onmessage=w.onerror=null;if(f===no&&ENG.w===w){w.terminate();ENG.w=null}ENG.idle=setTimeout(()=>{if(ENG.w){ENG.w.terminate();ENG.w=null}},30000);f(x)};
+  w.onerror=()=>end(no,new Error('solver'));
+  w.onmessage=e=>{const m=e.data;
+   if(m.type=='progress'){if(m.expl!=null&&onProg)onProg(Math.log(100/Math.max(.5,m.expl))/Math.log(100))}
+   else if(m.type=='subprog2'){if(m.id===id&&onProg)onProg(Math.log(100/Math.max(.3,m.expl))/Math.log(100/.3))}
+   else if(m.type=='done')end(yes,m);
+   else if(m.type=='sub'){if(m.id===id&&!m.part)end(yes,m)}
+   else if(m.type=='error')end(no,new Error(m.msg));
+   else if(m.type=='suberr'&&m.id===id)end(no,new Error(m.msg))};
+  w.postMessage(Object.assign({id},msg))});
+ return ENG.busy=ENG.busy.then(run,run);
+}
+function rangeOf(w,board,hole){ // trọng số 1326 combo → danh sách cho solver
+ let mx=0;const dead=new Set(board.map(labC)),o=[];for(let k=0;k<1326;k++)if(w[k]>mx)mx=w[k];if(!(mx>0))mx=1;
+ const me=hole?LIDX.get(Math.min(labC(hole[0]),labC(hole[1]))*52+Math.max(labC(hole[0]),labC(hole[1]))):-1;
+ for(let k=0;k<1326;k++){const[a,b]=LA[k];if(dead.has(a)||dead.has(b))continue;let v=w[k]/mx;if(k===me)v=Math.max(v,.02);if(v>=.004)o.push(a,b,+v.toFixed(4))}
+ return o;
+}
+/* giải từ đúng chỗ bạn phải quyết định: range đối thủ là range đã cập nhật theo cách bot đó đánh, range của bạn là range đã đánh như từ đầu ván.
+   extra: cỡ cược khác hẳn hai cỡ có sẵn mà bạn vừa chọn, thêm vào cây để chấm đúng cỡ đó */
+async function solveAt(C,extra,onProg){
+ const H=C.H,S=C.st-1,bets=[[.66],[.66],[.66]],raises=[[.5],[.5],[.5]],face=C.toCall>0;bets[S]=SIZES.slice();
+ if(extra)(face?raises:bets)[S].push(extra);bets[S].sort((a,b)=>a-b);raises[S].sort((a,b)=>a-b);
+ const rg=[null,null];rg[C.hp]=rangeOf(H.hr,C.board,C.hole);rg[1-C.hp]=rangeOf(C.opps[0].w,C.board,null);
+ const cfg={board:C.board.map(labC),ranges:rg,pot:C.pot0,stack:C.stk,bets,raises,maxRaise:2,rake:0,rakeCap:0,donk:true,start:{p:C.hp,inv:C.at.inv.slice(),nR:C.at.nR}};
+ if(S===0){const q=LAB.isPhone()||rg[0].length+rg[1].length>4500?[6,4]:[9,6];
+  const m=await engJob(true,{type:'solve',cfg:Object.assign(cfg,{T:q[0],R:q[1],memLimit:LAB.memCap()}),maxIter:400,every:10,target:1},onProg);return LAB.tree.walkFlop(m.snap,[]).views[0]}
+ const m=await engJob(false,{type:'sub',key:H.id+'|'+C.seed+'|'+(extra||''),cfg:Object.assign(cfg,{T:1,R:S===1?48:1,memLimit:1.5e9}),paths:[[]],target:S===1?.4:.15,maxIter:300,keep:1},onProg);
+ m.views[0].hands=m.hands;return m.views[0];
+}
+const chip=(C,x)=>Math.min(C.max,roundTo(x*BB));
+function viewItems(C,v){ // điểm trong lời giải → các lựa chọn cho đúng hand của bạn, tiền ghi bằng chip như trên bàn
+ const X=v.hands[C.hp],nh=X.c1.length,h=LAB.tree.findHand(X,C.hole.map(labC)),A=v.actions,mt=LAB.actMeta(v);if(h<0||v.kind!=='node'||v.player!==C.hp)throw new Error('không thấy hand');
+ const it=mt.order.map(a=>{const x=A[a],to=chip(C,x.amt||0),nm=x.k=='f'?'Fold':x.k=='x'?'Check':x.k=='c'?'Call '+C.toCall:x.allin?'All-in '+to:x.k=='b'?'Bet '+to+' · '+x.pct+'% pot':'Raise '+to;
+  return{a,k:x.k,to,name:nm,color:mt.col[a],freq:v.strat[a*nh+h],ev:v.ev?v.ev[a*nh+h]:NaN}});
+ const e=v.eq&&v.eq[C.hp]?v.eq[C.hp][h]:NaN;return{items:it,h,nh,eq:e,pot:v.pot,view:v};
+}
+
+/* ---------- ước lượng: pot nhiều người hoặc đối thủ đã all-in ---------- */
+function estimate(C){
+ const rn=seeded(C.seed),infos=C.opps.map(o=>({o,L:comboInfo(o.w,C.board,C.hole)})),k=infos.length,sims=Math.round(3000/Math.sqrt(k)),pot=C.pot,toCall=C.toCall;
+ const eq=eqRange(C.hole,C.board,infos.map(x=>mkDist(x.L)),sims,rn),R=C.st==3||infos.every(x=>x.o.allIn)?1:C.ip?1:.88,far=Math.max(...C.opps.map(o=>o.bet+o.chips)),eff=Math.min(C.max,far),it=[];
+ it.push(toCall?{k:'c',name:toCall>=C.max-C.bet?'All-in '+toCall:'Call '+toCall,ev:R*eq*(pot+toCall)-toCall}:{k:'x',name:'Check',ev:R*eq*pot});
+ if(toCall)it.push({k:'f',name:'Fold',ev:0});
+ if(C.max-C.bet>toCall&&!infos.every(x=>x.o.allIn)&&eff>C.cb){
+  const S=C.cb?[Math.max(C.cb+C.mr,roundTo(C.cb*3))]:[.33,.75].map(f=>Math.max(BB,roundTo(pot*f))),seen={};
+  for(let to of S){if(to>=.67*eff)to=eff;if(seen[to])continue;seen[to]=1;const pct=Math.round(to/pot*100); // all-in chỉ khi cỡ thường đã chạm 67% stack, như cây cược của solver
+   it.push({k:C.cb?'r':'b',to:to>=eff?C.max:to,name:to>=eff?'All-in '+to:C.cb?'Raise '+to:'Bet '+to+' · '+pct+'% pot',...evBet(C,to,infos,R,sims>>1,rn)})}
  }
- const es=Math.round(sims*.5);
- for(const o of opts)for(const m of['gto','exp'])o[m]=evOpt(o,m,infos,eq,R,pot,toCall,es);
- r.opts=opts;
- r.bestE=opts.reduce((a,b)=>b.exp.ev>a.exp.ev?b:a);
- r.bestG=opts.reduce((a,b)=>b.gto.ev>a.gto.ev?b:a);
- return r;
+ const passive=it[0].ev>=0?it[0]:it.find(x=>x.k=='f')||it[0],mx=it.filter(x=>x.k!='r'||x.eqc>=.55).reduce((a,b)=>b.ev>a.ev?b:a),best=mx.ev-passive.ev<.04*pot?passive:mx; // chênh dưới 4% pot là trong sai số của mô hình: chọn nước ít tốn tiền. Raise chỉ khi vẫn trên cơ lúc bị call
+ it.forEach(x=>{x.freq=x===best?1:0;x.color=LAB.COL[x.k=='f'?'f':x.k=='r'||x.k=='b'?'b2':'p'];x.ev/=BB});
+ return{kind:'est',items:it,eq,pot:pot/BB,best,hasEv:true};
 }
-function evOpt(o,m,infos,eq,R,pot,toCall,sims){
- if(o.a=='fold')return{ev:0};
- if(o.a=='call')return{ev:toCall?R*eq*(pot+toCall)-toCall:R*eq*pot};
- const h=G.ps[0],to=Math.min(o.to,h.bet+h.chips,Math.max(...infos.map(({i})=>G.ps[i].bet+G.ps[i].chips))),add=Math.max(0,to-h.bet);
- let PF=1,money=0;const cd=[];
- for(const{i,L}of infos){const q=G.ps[i];
-  if(q.allIn){cd.push(mkDist(L));PF=0;continue}
-  const P=m=='gto'?GTO:PERS[q.persona],f=Math.max(0,Math.min(to-q.bet,q.chips)),mdf=mdfOf(pot+add,to-q.bet,q.chips);
-  const d=mkDist(L,x=>postP(x.power,x.draw,'cont',P,mdf)),fe=1-d.tot/L.tot;
-  PF*=fe;money+=(1-fe)*f;cd.push(d);
+function evBet(C,to,infos,R,sims,rn){
+ const add=to-C.bet,pot=C.pot;let PF=1,money=0;const cd=[];
+ for(const{o,L}of infos){
+  if(o.allIn){cd.push(mkDist(L));PF=0;continue}
+  const f=Math.max(0,Math.min(to-o.bet,o.chips)),mdf=mdfOf(pot+add,to-o.bet,o.chips),d=mkDist(L,x=>postP(x.power,x.draw,'cont',PERS[o.persona],mdf)),fe=1-d.tot/L.tot;
+  PF*=fe;money+=(1-fe)*f;cd.push(d)}
+ if(PF>.995)return{ev:pot,eqc:0};
+ const eqc=eqRange(C.hole,C.board,cd,sims,rn);return{ev:PF*pot+(1-PF)*(R*eqc*(pot+add+money/(1-PF))-add),eqc};
+}
+
+/* ---------- lời khuyên cho một quyết định ---------- */
+function pfAdvice(C){
+ const i=cellOf(C.hole),r=C.tab.r[i],c=C.tab.c[i],it=[];
+ if(C.to>C.cb)it.push({k:'r',to:C.to,name:C.to>=C.max?'All-in '+C.max:'Raise '+C.to,color:LAB.COL.b2,freq:r});
+ it.push(C.toCall?{k:'c',name:C.toCall>=C.max-C.bet?'All-in '+C.toCall:'Call '+C.toCall,color:LAB.COL.p,freq:c+(C.to>C.cb?0:r)}:{k:'x',name:'Check',color:LAB.COL.p,freq:Math.max(0,1-r)});
+ if(C.toCall)it.push({k:'f',name:'Fold',color:LAB.COL.f,freq:Math.max(0,1-r-c)});
+ return{kind:C.how,items:it,hasEv:false,best:it.reduce((a,b)=>b.freq>a.freq?b:a)};
+}
+async function advise(C){
+ if(C.st==0)return pfAdvice(C);
+ if(C.how=='solve'){try{const v=await solveAt(C,0,p=>{C.pct=Math.max(C.pct||0,Math.min(99,Math.round(p*100)));if(G&&G.C===C&&coachOn)$('coachBody').innerHTML=wait(C)}),x=viewItems(C,v);
+   return Object.assign(x,{kind:'solve',hasEv:x.items.every(y=>y.ev===y.ev),best:x.items.reduce((a,b)=>b.freq>a.freq?b:a)})}
+  catch(_){C.how='est'}}
+ await new Promise(r=>setTimeout(r,20));return estimate(C);
+}
+/* mỗi ván một hàng việc: tính lời khuyên, chấm nước đã chọn, rồi mới thu hẹp range của bạn cho bước sau */
+function think(){
+ const C=G.C=snapDec(),H=C.H;
+ if(C.st==0){C.res=pfAdvice(C);C.p=Promise.resolve(C.res);return}
+ C.p=H.chain=H.chain.then(()=>advise(C)).then(r=>C.res=r);
+}
+/* thu hẹp range của bạn theo nước vừa đánh; nước mà cả range gần như không dùng thì giữ nguyên range cũ */
+function narrow(H,f){const o=H.hr.map((w,j)=>w*f(j));let t=0;for(const x of o)t+=x;if(t>=6)H.hr=o}
+async function judge(C,act){ // act: {k:'f'|'x'|'c'|'b'|'r',to}
+ const r=await C.p,H=C.H,near=(L,to)=>L.reduce((a,b)=>Math.abs(Math.log(b.to/to))<Math.abs(Math.log(a.to/to))?b:a);
+ if(C.st==0){
+  const k=act.k=='b'?'r':act.k,me=r.items.find(x=>x.k==k)||(k=='r'&&r.items.find(x=>x.k=='c'));
+  narrow(H,j=>{const i=LCELL[j],a=C.tab.r[i];return k=='r'?a:k=='c'?C.tab.c[i]:1-a});
+  if(!me)return{r};const g=LAB.grade(me.freq,Math.max(...r.items.map(x=>x.freq)),null,1);return{r,me,g,best:r.best};
  }
- if(PF>.995)return{ev:pot,fe:PF,eqc:0};
- const eqc=eqRange(h.hole,G.board,cd,sims);
- return{ev:PF*pot+(1-PF)*(R*eqc*(pot+add+money/(1-PF))-add),fe:PF,eqc};
+ if(r.kind=='solve'){
+  let v=r,me;
+  if(act.k=='b'||act.k=='r'){const to=Math.min(act.to/BB,C.stk),q=C.at.inv[1-C.hp],L=v.items.filter(x=>x.k===act.k);
+   if(to<C.stk&&!L.some(x=>x.to<C.max&&Math.abs(Math.log(act.to/x.to))<.3)||to>=C.stk&&!L.some(x=>x.to>=roundTo(C.stk*BB))){ // cỡ bạn chọn cách xa mọi cỡ có sẵn: giải lại có thêm đúng cỡ đó
+    const f=act.k=='b'?to/C.pot0:(to-q)/(C.pot0+2*q);try{const z=viewItems(C,await solveAt(C,+f.toFixed(3)));v=z;me=z.items.filter(x=>x.k===act.k);me=me.length?near(me,act.to):null}catch(_){v=r;me=null}}}
+  if(!me){const L=v.items.filter(x=>x.k===act.k);me=L.length>1?near(L,act.to):L[0]||(act.k=='r'?v.items.find(x=>x.k=='c'):null)} // đối thủ hết chip thì raise cũng chỉ là call
+  if(!me)return{r};
+  const ok=v.items.every(x=>x.ev===x.ev),mx=Math.max(...v.items.map(x=>x.ev));let g=LAB.grade(me.freq,Math.max(...v.items.map(x=>x.freq)),ok?mx-me.ev:null,v.pot);
+  if(ok&&g.v>1&&(mx-me.ev)/v.pot<.005)g={v:1,pts:95,loss:0}; // kém dưới 0,5% pot là nằm trong sai số của lời giải
+  const best=v.items.reduce((a,b)=>b.freq>a.freq?b:a);
+  const X=v.view.hands[C.hp],so=me.a*v.nh,f=new Map();for(let h=0;h<v.nh;h++)f.set(LIDX.get(X.c1[h]*52+X.c2[h]),v.view.strat[so+h]);narrow(H,j=>f.has(j)?f.get(j):0);
+  return{r,me,g,best};
+ }
+ const L=r.items.filter(x=>x.k===act.k||(act.k=='b'||act.k=='r')&&(x.k=='b'||x.k=='r')),me=L.length>1?near(L,act.to):L[0];
+ return{r,me,est:true,loss:me?Math.max(0,r.best.ev-me.ev):0,best:r.best};
 }
-const PFL={fold:'bỏ bài',call:'theo',check:'check',raise:'tố'};
-function pfMain(d){return['raise','call','fold'].reduce((a,b)=>d[b]>d[a]?b:a,'fold')}
-function handDesc(p){
- if(G.board.length)return 'đang có <b>'+HN[cat(evalHand(p.hole.concat(G.board)))]+'</b>';
- const k=keyOf(p.hole[0],p.hole[1]);return `bài tẩy <b>${k}</b> (top ${pc(RS[k]+.001)} trong 169 loại bài)`;
+
+/* ---------- hiện lời khuyên ---------- */
+const TIP={nit:'hiếm khi raise, khi raise thì range rất mạnh.',shark:'chơi cân bằng, khó khai thác.',fish:'cược cả bài yếu, có thể call rộng hơn với bài khá.',station:'hiếm khi bluff. Đừng bluff họ, hãy cược dày khi có bài.',maniac:'bluff rất nhiều, bài khá có thể call xuống để bắt bluff.'};
+const wait=C=>`<p class="anssay" style="margin:0">${C.how=='solve'?'Đang giải đúng ván này'+(C.pct?' · '+C.pct+'%':'…'):'Đang tính…'}</p>`;
+const pc1=x=>Math.round(x*100)+'%';
+function adviceHTML(C,r){
+ const src={chart:'Theo bảng Preflop 100bb của trang: <b>'+(C.tab?C.tab.title:'')+'</b>'+(C.seat!=C.pos?', ghế '+C.pos+' của bàn này tương ứng ghế '+C.seat+' ở bàn 8 người':'')+'.',rule:(C.tab?C.tab.title:'')+'. Bảng Preflop không có tình huống này nên đây là ước lượng.',
+  solve:'Máy vừa giải đúng ván này: pot '+C.pot+', stack '+Math.round((C.stk||0)*BB)+' chip đầu street.',est:C.opps.length>1?'Pot còn '+(C.opps.length+1)+' người nên đây là ước lượng, không phải lời giải.':'Đối thủ đã all-in hoặc ván không theo thứ tự thường gặp: tính theo equity trước range ước tính.'}[r.kind];
+ const range=C.opps.map(o=>{let t=0,m=0;for(let k=0;k<1326;k++){t+=o.w[k];if(o.w[k]>m)m=o.w[k]}return o.name+' ('+o.pos+') khoảng '+pc1(Math.min(1,t/m/1326))+' số bài'}).join(', ');
+ const ex='<p class="note" style="margin-top:8px">'+src+(r.eq===r.eq&&r.eq!==undefined?' Equity <b class="num">'+pc1(r.eq)+'</b>'+(C.toCall?', call hoà vốn cần <b class="num">'+pc1(C.po)+'</b>':'')+'.':'')+' Range ước tính: '+range+'.</p>'+
+  '<p class="note">'+C.opps.filter(o=>o.bet==C.cb&&C.cb>BB||C.opps.length==1).slice(0,1).map(o=>'<b>'+o.name+' ('+PERS[o.persona].n+')</b> '+TIP[o.persona]).join('')+'</p>';
+ return'<div class="who"><b>'+C.hole.map(c=>cardH(c,true)).join('')+'</b><span>'+(C.st?handName(C):C.pos)+(r.kind=='est'||r.kind=='rule'?' · ước lượng':'')+'</span></div>'+LAB.bestHTML(r.items,r.hasEv,ex);
 }
-function rangeLine(r){
- return r.infos.map(({i,L})=>{const q=G.ps[i];return`${q.name} (${PERS[q.persona].n}, ${q.pos}): ~${pc(Math.min(1,L.tot/L.mx/1326))} bài`}).join(' · ');
-}
-function pfWhy(r){
- const d=r.pf,t=d.th,h=G.ps[0],k=r.key,top=pc(RS[k]+.001),op=G.ps[G.pfOp];
- if(d.sit=='open')return`Range mở bài từ ${h.pos} khoảng ${pc(t.raise)} bài mạnh nhất. ${k} ở top ${top} nên ${RS[k]<t.raise?'nằm trong range: mở bài '+d.to+' chip.':'nằm ngoài range: bỏ bài.'}`;
- if(d.sit=='bbopt')return`Bạn ở BB và chưa ai tố. Chỉ tố với khoảng top 12% bài; còn lại check xem flop miễn phí.`;
- if(d.sit=='limp')return`Có ${G.lim} người limp. Tố cô lập (isolate) với top ${pc(t.raise)}, limp theo đến top ${pc(t.call)}, còn lại bỏ.`;
- if(d.sit=='vsopen')return`${op.name} mở từ ${op.pos} (range ~${pc(r.pf&&rfi(G.pfOpPos))}). Từ ${h.pos}: 3-bet top ${pc(t.raise)}, theo đến top ${pc(t.call)}${BLUFF3.has(k)?'. '+k+' là bài 3-bet bluff tốt (chặn bài mạnh, chơi được postflop): trộn 50% 3-bet / 50% bỏ':''}. ${k} ở top ${top}.`;
- if(d.sit=='vs3bet')return`Bạn bị 3-bet. ${G.pfOp==0?'Là người mở bài':'Chưa đầu tư'}: 4-bet top ${pc(t.raise)}, theo đến top ${pc(t.call)}. ${k} ở top ${top}.`;
- return`Đối mặt 4-bet trở lên: chỉ tiếp tục với nhóm bài mạnh nhất (QQ+, AK). ${k} ở top ${top}.`;
-}
-function postWhy(r){
- const b=r.bestE,e=b.exp;let s;
- if(b.a=='fold')s=`Equity so với range đối thủ chỉ ${pc(r.eq)}, thấp hơn pot odds ${pc(r.po)}. Theo sẽ lỗ khoảng ${Math.abs(Math.round(r.opts[1].exp.ev))} chip về dài hạn.`;
- else if(b.a=='call')s=r.toCall?`Equity ${pc(r.eq)} cao hơn pot odds ${pc(r.po)}. Theo có EV ${fm(e.ev)} chip; tố không tăng thêm giá trị vì range theo của đối thủ quá mạnh.`:`Bài chưa đủ mạnh để cược lấy giá trị, cũng không phải bài bluff tốt. Check giữ pot nhỏ.`;
- else s=`Đối thủ sẽ bỏ khoảng ${pc(e.fe)} số lần; nếu bị theo bạn còn ${pc(e.eqc)} equity. EV ${fm(e.ev)} chip, cao nhất trong các lựa chọn.`;
- if(b.a=='raise'&&G.street==3&&!r.toCall){const S=Math.min(b.to,Math.max(...r.infos.map(({i})=>G.ps[i].bet+G.ps[i].chips))),P=r.pot;s+=` Để cân bằng, với cỡ cược này khoảng ${pc(S/(P+2*S))} số lần cược nên là bluff.`}
- if(r.spr<2&&b.a!='fold')s+=` SPR thấp (${r.spr.toFixed(1)}): bài khá nên sẵn sàng all-in.`;
- return s;
-}
-function oppTip(){
- const ag=G.ps.filter(p=>!p.hero&&!p.folded&&p.bet>0&&p.bet==G.cb&&G.cb>BB).pop();
- if(!ag)return'';
- const t={nit:'hiếm khi tố, khi tố thì range rất mạnh.',shark:'chơi cân bằng, khó khai thác: bám sát cột EV chuẩn.',fish:'cược cả bài yếu: có thể theo rộng hơn với bài khá.',station:'hiếm khi bluff. Đừng bluff họ, hãy cược dày khi có bài.',maniac:'bluff rất nhiều: bài khá có thể theo xuống để bắt bluff.'}[ag.persona];
- return`<p class="note bt-gap"><b>${ag.name} (${PERS[ag.persona].n})</b> ${t}</p>`;
-}
-const ACOL={fold:'var(--fold)',call:'var(--call)',raise:'var(--b2)'};
+const handName=C=>HN[cat(evalHand(C.hole.concat(C.board)))];
 function coach(){
- $('coachBody').innerHTML='<p class="note">Đang tính range và EV…</p>';
- const s=step;
- setTimeout(()=>{
-  if(s!==step||!heroTurn()||!coachOn)return;
-  const r=analyse();G.lastAdv=r;const h=G.ps[0];
-  const pill=(a,t)=>`<div class="bestpill" style="background:${ACOL[a]}">${t}</div>`;
-  let html=`<p class="bestsub">Ghế <b>${h.pos}</b>, ${handDesc(h)}.</p>`;
-  if(r.street==0){
-   const d=r.pf,m=pfMain(d),lbl=m=='call'&&!r.toCall?'Check':m=='raise'?(d.to==Infinity?'All-in':'Tố lên '+Math.min(d.to,h.bet+h.chips)):m=='call'?'Theo '+r.toCall:'Bỏ bài';
-   const mix=['raise','call','fold'].filter(a=>d[a]>0&&d[a]<1).map(a=>`${PFL[a]} ${pc(d[a])}`).join(' / ');
-   html+=pill(m,lbl)+(mix?`<p class="bestsub">Trộn: ${mix}</p>`:'')+`<p class="note bt-gap">${pfWhy(r)}</p>`;
-   if(m=='raise')setSlider(d.to);
-  }else{
-   const b=r.bestE,o=r.bestG;
-   html+=pill(b.a,b.lbl)+`<p class="note bt-gap">${postWhy(r)}</p>
-   <table class="dtab bt-ev"><thead><tr><th>Lựa chọn</th><th>EV chuẩn</th><th>EV với bàn này</th></tr></thead><tbody>${r.opts.map(x=>`<tr class="${x===b?'on':''}"><td>${x.lbl}</td><td>${fm(x.gto.ev)}</td><td>${fm(x.exp.ev)}</td></tr>`).join('')}</tbody></table>
-   <p class="note">EV tính bằng chip, fold = 0. <b>EV chuẩn</b> giả định đối thủ phòng thủ cân bằng${o===b?'':`, khi đó nên ${o.lbl.toLowerCase()}`}; <b>EV với bàn này</b> tính theo kiểu chơi của từng bot.</p>`;
-   if(b.a=='raise')setSlider(b.to);
-  }
-  html+=`<div class="stat bt-gap"><div><b>${pc(r.eq)}</b><span>equity so với range đối thủ</span></div>${r.toCall?`<div><b>${pc(r.po)}</b><span>equity cần để theo</span></div>`:`<div><b>${r.spr.toFixed(1)}</b><span>stack / pot</span></div>`}</div>
-  ${oppTip()}<p class="note bt-gap">Range ước tính: ${rangeLine(r)}</p>`;
-  $('coachBody').innerHTML=html;
- },30);
+ const C=G.C;if(!C)return;
+ const show=r=>{if(G.C!==C||!heroTurn()||!coachOn)return;$('coachBody').innerHTML=adviceHTML(C,r);if((r.best.k=='r'||r.best.k=='b')&&r.best.to)setSlider(r.best.to);reveal()};
+ if(C.res)return show(C.res);
+ $('coachBody').innerHTML=wait(C);C.p.then(show);
 }
+// điện thoại: kéo trang vừa đủ để câu trả lời nằm trên thanh sáu mục
+function reveal(){if(innerWidth>1100)return;setTimeout(()=>{const e=$('coachBody').querySelector('.ans');if(!e)return;const say=e.nextElementSibling,b=(say&&say.matches('.anssay')?say:e).getBoundingClientRect().bottom+14,t=document.querySelector('.top .tabs').getBoundingClientRect(),lim=t.top>innerHeight/2?t.top:innerHeight;if(b>lim)window.scrollBy({top:b-lim,behavior:LAB.motionOK()?'smooth':'auto'})},40)}
+/* ---------- chấm và ghi lại ---------- */
 function rec(type,to){
- const r=G.lastAdv||analyse();G.lastAdv=null;
- const t=type=='call'&&!r.toCall?'check':type;
- const d={st:STREETS[r.street],t,pre:r.street==0};
- if(d.pre){d.freq=r.pf[type=='raise'?'raise':type=='fold'?'fold':'call'];d.main=pfMain(r.pf);d.mainLbl=d.main=='call'&&!r.toCall?'check':PFL[d.main];d.why=pfWhy(r)}
- else{let ch=type=='raise'?r.opts.filter(o=>o.a=='raise').reduce((a,b)=>Math.abs(b.to-to)<Math.abs(a.to-to)?b:a,r.opts.find(o=>o.a=='raise')):r.opts.find(o=>o.a==type);
-  if(!ch)ch=r.opts.find(o=>o.a=='call');
-  d.ev=ch.exp.ev;d.best=r.bestE.exp.ev;d.bestLbl=r.bestE.lbl;d.chLbl=ch.lbl;d.gtoLbl=r.bestG.lbl}
- G.dec.push(d);
+ const C=G.C||(think(),G.C),H=C.H,k=type=='fold'?'f':type=='call'?(C.toCall?'c':'x'):C.cb?'r':'b',d={C,k,to,st:C.st,lbl:k=='f'?'fold':k=='x'?'check':k=='c'?'call':(k=='b'?'bet ':'raise ')+to};
+ G.dec.push(d);G.C=null;
+ H.chain=H.chain.then(()=>judge(C,{k,to})).then(o=>{d.out=o;logDec(C,d,o)},()=>{d.out={}}).then(()=>{if(H.review)H.review()});
 }
-const VD=[['Tốt','#25a56c'],['Thiếu chính xác','#c69328'],['Sai','#c73f3a']];
+function logDec(C,d,o){ // chỉ ghi vào Tiến bộ những quyết định chấm được bằng bảng hoặc lời giải
+ if(!o.g||(o.r.kind!='chart'&&o.r.kind!='solve'))return;const pre=C.st==0,kk=x=>pre?(x=='x'?'c':x):x,bad=o.g.v>=2;
+ LAB.logAdd({m:pre?'pre':'post',st:C.st-1,pos:C.seat,sit:pre?C.tab.sit.kind:C.toCall?'face':'lead',v:o.g.v,p:o.g.pts,l:pre?0:o.g.loss||0,g:bad?LAB.tagOf(pre,kk(o.me.k),kk(o.best.k),o.me===o.best):null,f:'bot'});
+ if(bad&&pre){const s=C.tab.sit,c=cellOf(C.hole);LAB.revAdd({m:'pre',f:'std',H:C.seat,s,cell:c,pick:d.lbl,sig:['pre','std',C.seat,s.kind,s.vs||'',s.caller||'',s.sq||'',c].join('|')})}
+}
+const VT=v=>v<=1?['Đúng','#1f7f4c']:v==2?['Gần đúng','#96670f']:['Sai','#b23a34'];
+const lowN=t=>t.split(' · ')[0].replace(/^./,x=>x.toLowerCase()).replace('all-in','all-in');
 function reviewHand(net){
- const T={fold:'bỏ bài',call:'theo',check:'check',raise:'tố'};
- let good=0,loss=0;
- const row=(v,st,did,note)=>`<div class="bt-rv"><span class="sev" style="color:${VD[v][1]}">${VD[v][0]}</span><div><b>${st}: ${did}</b><p class="note">${note}</p></div></div>`;
- const rows=G.dec.map(d=>{
-  if(d.pre){
-   if(d.freq>=.3){good++;return row(0,'Preflop',T[d.t],'Đúng bảng range.')}
-   return row(2,'Preflop',T[d.t],`Bảng range khuyên ${d.mainLbl}. ${d.why}`);
-  }
-  const l=Math.max(0,d.best-d.ev);loss+=l;
-  if(l<=5){good++;return row(0,d.st,d.chLbl.toLowerCase(),'EV cao nhất hoặc gần như vậy.')}
-  return row(l<=25?1:2,d.st,d.chLbl.toLowerCase(),`Tốt nhất là ${d.bestLbl.toLowerCase()} (EV ${fm(d.best)}). Lựa chọn của bạn có EV ${fm(d.ev)}, mất khoảng ${Math.round(l)} chip.`);
- });
- const res=net>0?`Bạn lời ${net} chip`:net<0?`Bạn lỗ ${-net} chip`:'Bạn hoà vốn';
- $('reviewBody').innerHTML=`<h3>${res}</h3>`+(rows.length?`<p class="note bt-gap">Quyết định tốt <b>${good}/${rows.length}</b>, EV mất sau flop <b>${Math.round(loss)} chip</b> (${(loss/BB).toFixed(1)}bb).</p>`+rows.join(''):'<p class="note bt-gap">Ván này bạn không phải ra quyết định nào.</p>');
- $('review').hidden=false;
+ const H=G.H,D=G.dec,res=net>0?`Bạn lời ${net} chip`:net<0?`Bạn lỗ ${-net} chip`:'Bạn hoà vốn';
+ const draw=()=>{if(G.H!==H)return;let ok=0,m=0,loss=0,wt=0;
+  const rows=D.map(d=>{const o=d.out,row=(a,c,t)=>`<div class="bt-rv"><span class="sev" style="color:${c}">${a}</span><div><b>${STREETS[d.st]}: ${d.lbl}</b>${t?`<p class="note">${t}</p>`:''}</div></div>`;
+   if(!o){wt++;return row('Đang chấm','var(--mute)','')}
+   if(!o.me)return row('Không chấm','var(--mute)','Nước này nằm ngoài bảng và lời giải.');
+   const same=o.me===o.best||o.me.name===o.best.name,nm='Nên '+lowN(o.best.name);
+   if(o.est)return row('Ước lượng','var(--mute)',same||o.loss<.04*o.r.pot?'Hợp lý.':nm+', hơn khoảng '+LAB.fmt(o.loss,1)+'bb.');
+   m++;const v=o.g.v;if(v<=1)ok++;loss+=o.g.loss||0;const[t,c]=VT(v);
+   return row(t,c,v<=1?'':nm+(o.g.loss>.005?', mất '+LAB.fmt(o.g.loss,1)+'bb':'')+(o.r.kind=='rule'?' (ước lượng)':'')+'.')});
+  $('reviewBody').innerHTML=`<h3>${res}</h3>`+(rows.length?`<p class="anssay" style="margin:6px 0 10px">${wt?'Đang chấm…':m?`Đúng <b>${ok}/${m}</b> quyết định${loss>.05?`, mất <b>${LAB.fmt(loss,1)}bb</b>`:''}.`:'Ván này chỉ có ước lượng, không tính điểm.'}</p>`+rows.join(''):'<p class="note bt-gap">Ván này bạn không phải ra quyết định nào.</p>')};
+ H.review=draw;draw();$('review').hidden=false;
  if(coachOn)$('coachBody').innerHTML='<p class="note">Ván đã xong. Bấm <b>Ván tiếp theo</b> để chơi tiếp.</p>';
 }
 

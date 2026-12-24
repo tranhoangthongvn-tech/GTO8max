@@ -93,6 +93,8 @@ function postApply(a,o){ // trả về null nếu street còn tiếp, 'next' | '
   a.inv[p]=o.to;if(o.k==='r')a.nR++;a.p=q;return null;
 }
 
+// tab Chơi bot dùng lại đúng các luật này để giải và chấm ván đang chơi
+G.tree={stNew,postApply,walkFlop:(s,x)=>walkFlop(s,x),findHand:(H,c)=>findHand(H,c)};
 /* ================= 3. DỰNG VÁN: từ dữ liệu đã bấm ra danh sách bước ================= */
 const U={H:null,R:null,cur:-1,pick:null,size:null,open:{},timer:0,undo:[],side:0,drafts:{},id:null,ask:null,inited:false,msg:'',tip:''};
 const blank=(hero)=>({v:1,f:F().id,hero:hero&&F().order.includes(hero)?hero:'CO',cards:null,stack:null,tree:'std',pre:[],board:[],post:[[],[],[]],opp:null});
@@ -390,6 +392,7 @@ function drawSet(){
   $('#hrTree').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.tree===H.tree));
   $('#hrUndo').disabled=!U.undo.length;$('#hrSave').textContent=U.id?'Lưu lại':'Lưu ván';
   const x=U.R.next,n=U.R.steps.length;
+  {const q=U.H.cards;$('#hrSb').innerHTML='<b>'+esc(lineText(U.R))+'</b><small>'+esc(H.hero)+' · '+(U.tip?'Ván ví dụ':'Stack '+fmt(H.stack>0?H.stack:F().stack,0)+'bb')+'</small>';$('#hrSc').innerHTML=q?hi(q).map(c=>cardHTML(c)).join(''):'';}
   $('#hrHint').innerHTML=U.tip?'<b>'+esc(U.tip)+'</b>':!x?'Ván đã xong. Bấm vào một ô để xem chấm điểm hoặc sửa lại bước đó.':x.t==='pre'?(n?'Tới lượt <b>'+x.cands[0].s+'</b>. ':'')+'Bấm đúng hành động từng ghế. Bấm thẳng vào ghế vào tiền kế tiếp, các ghế ở giữa tự fold.':x.t==='board'?'Chọn lá '+STN[x.st].toLowerCase()+' ở bảng bài bên dưới.':'Tới lượt <b>'+x.seat+'</b> trên '+STN[x.st].toLowerCase()+'. Cỡ cược khác thì bấm <b>Cỡ khác</b> rồi gõ số bb thật.';
 }
 const hi=c=>[Math.max(c[0],c[1]),Math.min(c[0],c[1])];
@@ -511,14 +514,13 @@ function drawAna(){
     else if(s.hero){
       if(!U.H.cards)h+='<div class="empty">Chọn 2 lá bài của bạn để chấm bước này. Dưới đây là cách cả range '+s.seat+' chơi.</div>'+barHTML(r.all);
       else if(r.g){const v=VERD[r.g.v],it=r.items[r.ch];
-        h+='<div class="fbhead" style="--vc:'+v.c+'"><span class="vbadge" style="background:'+v.c+'">'+v.t+'</span><b class="num" style="font-size:18px;color:'+v.c+'">'+r.g.pts+' điểm</b>'+(r.hasEv?'<span class="num">EV mất '+fmt(r.g.loss||0,2)+'bb'+(r.g.lp!==undefined?' ('+fmt(r.g.lp,1)+'% pot)':'')+'</span>':'')+'</div>';
-        h+='<p class="bestsub">Bạn chọn <b>'+esc(act)+'</b>'+(r.off?'.':' với <b>'+cellName(cls(U.H.cards))+'</b>, GTO chơi như vậy <b class="num">'+pc(it.freq)+'</b> số lần.')+(r.g.v>=2?' Nên <b>'+esc(low(r.best.name))+'</b>.':'')+'</p>';
-        if(r.eq!==undefined)h+='<p class="hr-odds">Equity <b class="num">'+pc(r.eq)+'</b> trước range '+esc(U.R.pl[1-U.R.hp])+(s.toCall>EPS?'; call hoà vốn cần <b class="num">'+pc(Math.min(s.toCall,s.left)/(s.pot+Math.min(s.toCall,s.left)))+'</b> equity':'')+'.'+(s.toCall>EPS&&s.st<2&&r.best.k==='f'&&r.eq>Math.min(s.toCall,s.left)/(s.pot+Math.min(s.toCall,s.left))?' Đủ equity mà vẫn nên fold vì còn bị bet tiếp ở street sau, hand này ít khi tới được showdown.':'')+'</p>';
-        h+='<div style="margin-top:12px">'+(r.off?G.evHTML(r.items):G.bestHTML(r.items,r.hasEv))+'</div>';
+        h+='<div class="vd" style="--vc:'+V3(r.g.v)+'"><b>'+(r.g.v<=1?'Đúng':r.g.v===2?'Gần đúng':'Sai')+'</b><span>Bạn '+esc(act.split(' ')[0].toLowerCase())+(r.g.v>=2?', nên '+esc(low(r.best.name)):'')+((r.g.loss||0)>0.005?'. Mất '+fmt(r.g.loss,1)+'bb':'')+'.</span></div>';
+        const ex='<p class="note" style="margin-top:8px">'+v.t+', '+r.g.pts+' điểm.'+(r.eq!==undefined?' Equity <b class="num">'+pc(r.eq)+'</b> trước range '+esc(U.R.pl[1-U.R.hp])+(s.toCall>EPS?'; call hoà vốn cần <b class="num">'+pc(Math.min(s.toCall,s.left)/(s.pot+Math.min(s.toCall,s.left)))+'</b>':'')+'.':'')+' '+solNote(s,r).map(esc).join(' ')+'</p>';
+        h+=r.off?G.evHTML(r.items)+ex:G.bestHTML(r.items,r.hasEv,ex);
         if(r.tag)h+='<p class="fixnote"><b>'+esc(TAG[r.tag].t)+'.</b> '+esc(TAG[r.tag].adv)+'</p>';}
       else h+='<p class="bestsub"><b>'+esc(act)+'.</b> '+(r.only?'Trong cây cược này bạn chỉ có thể check, nên không chấm bước này.':'Không tìm thấy hand của bạn trong lời giải ở điểm này.')+'</p>'+(r.eq!==undefined?'<p class="hr-odds">Equity <b class="num">'+pc(r.eq)+'</b> trước range '+esc(U.R.pl[1-U.R.hp])+'.</p>':'');
     }else h+='<p class="bestsub"><b>'+esc(s.seat+' '+act)+'</b>: tính trên cả range, GTO chọn nước này <b class="num">'+pc(r.fr)+'</b> số lần.</p>'+barHTML(r.all)+(r.fr<0.015?'<p class="fixnote">GTO gần như không đi nước này, nên range của '+esc(s.seat)+' sau đó chỉ là ước lượng.</p>':'');
-    if(r&&!r.none){const n=solNote(s,r);if(n.length)h+='<p class="note" style="margin-top:10px">'+n.map(esc).join(' ')+'</p>';
+    if(r&&!r.none){const n=s.hero&&r.g?[]:solNote(s,r);if(n.length)h+='<p class="note" style="margin-top:10px">'+n.map(esc).join(' ')+'</p>';
       const b=[];if(s.st<0)b.push('<button type="button" class="btn" data-open="pre">Mở chart này</button>');else if(canOpen(s))b.push('<button type="button" class="btn" data-open="post">Mở trong Giải flop</button>');
       if(s.st===0&&AN.fl&&AN.fl.meta&&AN.fl.meta.T*AN.fl.meta.R<144&&!AN.wait)b.push('<button type="button" class="btn" data-open="hi">Giải kỹ hơn</button>');
       if(b.length)h+='<div class="row" style="margin-top:12px">'+b.join('')+'</div>';}
@@ -557,17 +559,17 @@ function drawGrid(){
 function barInto(all){const b=$('#hrGB'),l=$('#hrGL');b.hidden=l.hidden=!all;if(!all)return;b.innerHTML=all.map(x=>x.freq>0.001?'<div style="width:'+(x.freq*100).toFixed(1)+'%;background:'+x.color+'"'+tipA(x.name+' '+pc(x.freq))+'>'+(x.freq>0.14?pc(x.freq):'')+'</div>':'').join('');l.innerHTML=all.map(x=>'<span><i style="background:'+x.color+'"></i>'+esc(x.name)+' <b class="num" style="color:var(--ink)">'+pc(x.freq)+'</b></span>').join('');}
 /* ---------- kiểm kê ---------- */
 function bads(){const o=[];U.R.steps.forEach((s,i)=>{const r=AN.res[i];if(s.t==='a'&&s.hero&&r&&r.g&&r.g.v>=2&&!r.off&&!r.prov&&(s.st<0||canOpen(s,true)))o.push(i);});return o;}
+const V3=v=>v<=1?'#1f7f4c':v===2?'#96670f':'#b23a34',M3=v=>v<=1?'✓':v===2?'~':'✕';
 function drawInv(){
-  const S=U.R.steps,t=total(),me=S.map((s,i)=>i).filter(i=>S[i].t==='a'&&S[i].hero);let h='<div class="lbl" style="margin-bottom:10px"><span class="stepn">4</span>Kiểm kê quyết định của bạn</div>';
-  if(!me.length){$('#hrInv').innerHTML=h+'<div class="empty">Chưa có quyết định nào của ghế '+esc(U.H.hero)+'. Khi bạn bấm hành động của mình trên thanh, từng quyết định hiện ở đây kèm điểm và EV mất.</div>';return;}
-  if(!U.H.cards)h+='<div class="empty" style="margin-bottom:8px">Chọn 2 lá bài của bạn thì mới chấm điểm được.</div>';
-  else h+='<div class="stat"><div><b>'+(t.n?t.avg:'–')+'</b><span>điểm trung bình</span></div><div><b>'+t.n+'</b><span>quyết định đã chấm'+(t.wait?', '+t.wait+' đang chờ':'')+'</span></div><div'+tipA('Tổng EV mất so với nước tốt nhất, chỉ tính các bước sau flop vì chart preflop không có EV.')+'><b>'+fmt(t.loss,2)+'</b><span>bb EV mất sau flop</span></div></div>';
-  h+='<div class="hist">'+me.map(i=>{const s=S[i],r=AN.res[i],g=r&&r.g,act=s.st<0?s.lab+(s.k==='f'?'':' '+bb(s.to)):lab2(s.o).filter(Boolean).join(' ');
-    return'<button type="button" class="hrow'+(i===U.cur?' on':'')+'" data-sel="'+i+'"><i class="dot" style="background:'+(g?VERD[g.v].c:'var(--line)')+'"></i><span><b>'+(s.st<0?'Preflop':STN[s.st])+'</b> · '+esc(act)+'<br><em>'+(g?VERD[g.v].t+(g.v>=2?', nên '+esc(low(r.best.name)):'')+(g.loss>0.005?' · mất '+fmt(g.loss,2)+'bb':''):!r?(U.H.cards&&AN.wait?'đang chờ lời giải':'chưa chấm'):r.only?'không có lựa chọn khác':r.none?'chart hoặc cây cược chưa có':'chưa chấm')+'</em></span><b class="num">'+(g?g.pts:'–')+'</b></button>';}).join('')+'</div>';
-  if(t.worst!==null){const s=S[t.worst],r=AN.res[t.worst];h+='<p class="fixnote" style="margin:0 0 10px"><b>Sai đáng sửa nhất:</b> '+(s.st<0?'preflop':STN[s.st].toLowerCase())+', bạn '+esc((s.st<0?s.lab:lab2(s.o)[0]).toLowerCase())+' trong khi nên '+esc(low(r.best.name))+'.</p>';}
-  else if(t.n&&!t.wait)h+='<p class="note" style="margin-bottom:10px">Chưa thấy quyết định nào sai trong ván này.</p>';
-  const b=bads();h+='<div class="row">'+(b.length?'<button type="button" class="btn" data-inv="rev">Đưa '+b.length+' lỗi vào Ôn lỗi sai</button>':'')+'<button type="button" class="btn" data-inv="save">'+(U.id?'Lưu lại ván này':'Lưu vào sổ ván')+'</button></div>';
-  $('#hrInv').innerHTML=h+(U.msg?'<p class="note" style="margin-top:8px;color:var(--ink)">'+esc(U.msg)+'</p>':'');
+  const S=U.R.steps,t=total(),me=S.map((s,i)=>i).filter(i=>S[i].t==='a'&&S[i].hero),el=$('#hrInv');
+  if(!me.length||!U.H.cards){el.innerHTML='<p class="anssay" style="margin:0">'+(U.H.cards?'Ván này chưa có quyết định nào của bạn.':'Chọn hai lá bài của bạn để trang chấm ván.')+' Bấm <b>Nhập ván</b> ở trên.</p>';return;}
+  let h='<div class="sum"><b>'+(t.n?t.avg:'–')+'<small>điểm</small></b>';
+  if(t.worst!==null){const s=S[t.worst],r=AN.res[t.worst];h+='<h3>'+(s.st<0?'Preflop':STN[s.st])+': bạn '+esc((s.st<0?s.lab:lab2(s.o)[0]).toLowerCase())+', nên '+esc(low(r.best.name))+'</h3><p>Lỗi đắt nhất ván này'+(r.g.loss>0.005?', mất '+fmt(r.g.loss,1)+'bb':'')+'</p></div>';}
+  else h+='<h3>'+(t.wait?'Đang chấm…':'Không có lỗi nào')+'</h3><p>'+t.n+' quyết định đã chấm</p></div>';
+  h+='<div class="tl">'+[-1,0,1,2].map(st=>{const L=me.filter(i=>S[i].st===st);return L.length?'<div><b>'+(st<0?'Preflop':STN[st])+'</b><div class="s">'+L.map(i=>{const s=S[i],r=AN.res[i],g=r&&r.g;return '<button type="button" data-sel="'+i+'" class="'+(i===U.cur?'on':'')+'" aria-label="'+esc((s.st<0?s.lab:lab2(s.o)[0])+(g?', '+VERD[g.v].t:''))+'"><i style="background:'+(g?V3(g.v):'var(--mute)')+'">'+(g?M3(g.v):r&&r.only?'–':'…')+'</i>'+esc(s.st<0?s.lab:lab2(s.o)[0])+'</button>';}).join('')+'</div></div>':'';}).join('')+'</div>';
+  if(t.worst!==null&&!t.wait&&U.seen!==U.H){U.seen=U.H;const w=t.worst;setTimeout(()=>{if(U.seen===U.H)select(w);},0);} // mở sẵn đúng bước sai nặng nhất
+  const b=bads();h+='<div class="row" style="margin-top:12px">'+(b.length?'<button type="button" class="btn" data-inv="rev">Luyện lại '+b.length+' lỗi này</button>':'')+'<button type="button" class="btn" data-inv="save">'+(U.id?'Lưu lại':'Lưu ván')+'</button></div>';
+  el.innerHTML=h+(U.msg?'<p class="note" style="margin-top:8px;color:var(--ink)">'+esc(U.msg)+'</p>':'');
 }
 /* ---------- sổ ván ---------- */
 const HKEY='gtolab.hands.v1',CKEY='gtolab.hand.cur.v1',HMAX=200;let HANDS=[];
@@ -628,7 +630,7 @@ $('#hrHero').addEventListener('change',e=>{mark();U.H.hero=e.target.value;refres
 $('#hrStack').addEventListener('change',e=>{const v=parseFloat(String(e.target.value).replace(',','.'));mark();U.H.stack=v>=2&&v<=5000&&Math.abs(v-F().stack)>0.001?v:null;refresh(U.cur);e.target.value=fmt(U.H.stack||F().stack,1);});
 $('#hrTree').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.tree===U.H.tree)return;mark();U.H.tree=b.dataset.tree;refresh(U.cur);});
 $('#hrUndo').addEventListener('click',()=>{const x=U.undo.pop();if(!x)return;const y=JSON.parse(x);U.H=y[0];U.pick=null;U.msg=U.tip='';refresh(y[1]);});
-$('#hrNew').addEventListener('click',()=>{const h=U.H.hero,t=U.H.tree,s=U.H.stack;mark();const H=blank(h);H.tree=t;H.stack=s;newHand(H,true);});
+$('#hrNew').addEventListener('click',()=>{hrSetup(true);const h=U.H.hero,t=U.H.tree,s=U.H.stack;mark();const H=blank(h);H.tree=t;H.stack=s;newHand(H,true);});
 $('#hrSave').addEventListener('click',saveHand);
 $('#hrStage').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b||b.disabled)return;const g=b.dataset.go;if(g==='play'){play();return;}stopPlay();const f=frames();
   if(g==='first'){U.cur=-1;draw();}else if(g==='last'){U.cur=f[f.length-1];draw();}else step(g==='next'?1:-1);drawCtl();});
@@ -662,6 +664,13 @@ window.HRTAB={
   merge(a){const has={};HANDS.forEach(x=>{has[x.id]=1;});let n=0;for(const x of a){if(!recOK(x)||has[x.id])continue;has[x.id]=1;HANDS.push(cleanRec(x));n++;}HANDS.sort((x,y)=>y.t-x.t);if(HANDS.length>HMAX)HANDS.length=HMAX;saveAll();if(U.inited)drawBook();return n;},
   _t:{treeOpts,postApply,stNew,build,spec,mapStreet,AN,U,total,streetCfg,refresh,pathOf}
 };
+/* khung gọn: thanh tình huống, kết quả, bàn và bước đang chọn, phần còn lại gập */
+function hrSetup(on){const V=$('#view-hand');V.classList.toggle('setup',on);$('#hrGo').textContent=on?'Xem kết quả':'Nhập ván';window.scrollTo(0,0);if(on)toStrip(true);}
+{const V=$('#view-hand'),b=document.createElement('div');b.className='sbar';b.innerHTML='<span class="a" id="hrSb"></span><span class="c" id="hrSc"></span><button type="button" class="g" id="hrGo">Nhập ván</button>';V.prepend(b);
+ $('#hrGo').addEventListener('click',()=>hrSetup(!V.classList.contains('setup')));
+ const t=$('#hrInv');t.id='hrInv';const w=document.createElement('div');w.id='hrTop';w.append(t);$('#hrBar').after(w);
+ const m=document.createElement('div');m.id='hrMore';const D=(x,e)=>{const d=document.createElement('details');d.className='panel more';d.innerHTML='<summary>'+x+'</summary>';e.classList.remove('panel');d.append(e);return d;};m.append(D('Cả range ở bước này',$('#hrGridBox')),D('Sổ ván đã lưu',$('#hrBook')));V.append(m);
+ $('#hrStage').querySelector('.lbl').remove();$('#hrStage').parentNode.classList.add('stg');$('#hrAna').parentNode.classList.add('ana');$('#hrBar').querySelectorAll('.lbl')[0].lastChild.textContent='Ghế và bài của bạn';$('#hrBar').querySelectorAll('.lbl')[1].lastChild.textContent='Bấm lại từng hành động của ván';}
 load();
 if(!$('#view-hand').hidden)window.HRTAB.show();
 })();

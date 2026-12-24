@@ -72,7 +72,7 @@ function buildTree(){
     node.nA=node.actions.length;
     return node;
   }
-  root=action(cfg.board.length-3,0,0,cfg.stack,[0,0],0); // 3 lá: gốc là flop, 4 lá: turn, 5 lá: river
+  const s0=cfg.start;root=action(cfg.board.length-3,s0?s0.p:0,0,cfg.stack,s0?s0.inv.slice():[0,0],s0?s0.nR:0); // 3 lá: gốc là flop, 4 lá: turn, 5 lá: river; start: giải từ giữa street, đúng chỗ người chơi phải quyết định
   actNodes=acts;
 }
 
