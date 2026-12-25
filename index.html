@@ -1414,9 +1414,15 @@ function buildTree(){
   actNodes=acts;
 }
 
+const DEEP={alpha:[1,2.2],gamma:[12,8]},LOW={alpha:[1.5,1.5],gamma:[5,5]}; // hai lịch giảm dần: stack sâu, và stack dưới 3 lần pot (pot 4-bet); đo thì mỗi lịch nhanh hơn ở loại pot của nó
+const DEF={allinThr:0.67,allinCap:1.5,maxRaise:1,donk:true,beta:0,rake:0,rakeCap:0};
+function size(c){ // số byte cây này sẽ dùng: chỉ dựng khung cây và đếm hand, để trang chọn mức mẫu vừa máy trước khi giải
+  cfg=Object.assign({},DEF,c);half=cfg.pot/2;const dead=new Set(cfg.board),n=cfg.ranges.map(r=>{let k=0;for(let i=0;i<r.length;i+=3)if(r[i+2]>0&&!dead.has(r[i])&&!dead.has(r[i+1]))k++;return k;});
+  buildTree();let b=0;for(const nd of actNodes)b+=(nd.street===0?1:nd.street===1?cfg.T:cfg.T*cfg.R)*nd.nA*n[nd.player]*8;actNodes=[];root=null;return b;
+}
 function setup(c){
-  cfg=Object.assign({allinThr:0.67,allinCap:1.5,maxRaise:1,donk:true,alpha:1.5,beta:0,gamma:5,rake:0,rakeCap:0},c);X=SP=null;
-  half=cfg.pot/2;iter=0;pool[0].length=pool[1].length=spool[0].length=spool[1].length=0;
+  cfg=Object.assign({},DEF,c.stack<3*c.pot?LOW:DEEP,c);X=SP=null;
+  half=cfg.pot/2;iter=0;brOf=null;pool[0].length=pool[1].length=spool[0].length=spool[1].length=0;
   const board=cfg.board,dead=new Uint8Array(52);for(const b of board)dead[b]=1;
   for(let p=0;p<2;p++){
     const src=cfg.ranges[p],a=[],b=[],w=[];
@@ -1579,8 +1585,9 @@ function cfr(node,p,reach,inst,mode){
   putB(q,r2);putS(q,sb);return out;
 }
 function step1(){
-  iter++;const k=iter-1,pa=Math.pow(k,cfg.alpha),pb=Math.pow(k,cfg.beta);
-  posD=pa/(pa+1);negD=k>0?pb/(pb+1):0;stratD=Math.pow(k/iter,cfg.gamma);
+  // hệ số giảm dần đổi dần trong 100 vòng đầu. Đừng hạ alpha cuối của DEEP xuống dưới 2,2: khi thử, một số spot bị dao động ngược
+  iter++;const k=iter-1,f=Math.min(1,k/100),at=x=>x[0]+(x[1]-x[0])*f,pa=Math.pow(k,at(cfg.alpha)),pb=Math.pow(k,cfg.beta);
+  posD=pa/(pa+1);negD=k>0?pb/(pb+1):0;stratD=Math.pow(k/iter,at(cfg.gamma));
 }
 function iterate(){step1();if(X){X.disc();X.it();}else for(let p=0;p<2;p++)putB(p,cfr(root,p,W[1-p],0,0));return iter;}
 function compatW(p){ // tổng trọng số đối thủ tương thích với từng hand của p
@@ -1603,11 +1610,15 @@ function part(j){ // tính phần của luồng này: giá trị tại các nút
 }
 function run(g){let r=g.next();while(!r.done)r=g.next(part(r.value));return r.value;}
 function* iterG(){step1();for(let p=0;p<2;p++)putB(p,yield* passG(p,0));return iter;}
+let brOf=null; // EV mọi nước ở flop từ lần đo gần nhất: {iter, pre}; ảnh chụp ở cùng vòng dùng lại, khỏi tính lần nữa
+const brRec=pre=>(node,a,cu)=>{let e=pre.get(node);if(!e)pre.set(node,e=[]);e[a]=cu.slice();};
 function* explG(){
-  let tot=0;const one=function*(p,mode){return cfg.only?yield* passG(p,mode):cfr(root,p,W[1-p],0,mode);};
+  const pre=new Map(),fl=cfg.board.length===3;brOf=null;
+  let tot=0;const one=function*(p,mode){return cfg.only||(fl&&mode===1)?yield* passG(p,mode,mode===1?brRec(pre):null):cfr(root,p,W[1-p],0,mode);};
   for(let p=0;p<2;p++){const u=yield* one(p,1),z=compatW(p);let v=0,Z=0;for(let h=0;h<nH[p];h++){v+=W[p][h]*u[h];Z+=W[p][h]*z[h];}putB(p,u);putB(p,z);
     if(cfg.rake>0){const e=yield* one(p,2);for(let h=0;h<nH[p];h++)v-=W[p][h]*e[h];putB(p,e);}
     tot+=v/Z;}
+  if(fl)brOf={iter,pre};
   return tot/2/cfg.pot*100; // % pot
 }
 const EQ_WL={type:CHANCE,street:1,child:{type:CHANCE,street:2,child:{type:SHOW,amt:1}}},EQ_T={type:CHANCE,street:2,child:{type:SHOW,amt:1}},EQ_R={type:SHOW,amt:1};
@@ -1661,9 +1672,9 @@ function view(path0,final,advance,rv){
 /* ảnh chụp toàn bộ phần flop (chiến thuật, EV, equity tại mọi nút): đủ để xem flop và làm đầu vào giải turn, không cần giữ cây lớn */
 function snapshot(){return run(snapG());}
 function* snapG(){
-  const pre=new Map(),eqR=[[],[]];
+  const had=brOf&&brOf.iter===iter,pre=had?brOf.pre:new Map(),eqR=[[],[]];
   // một lượt best response từ gốc cho mỗi người chơi là đủ EV của mọi hành động tại mọi nút flop
-  for(let p=0;p<2;p++)putB(p,yield* passG(p,1,(node,a,cu)=>{let e=pre.get(node);if(!e)pre.set(node,e=[]);e[a]=cu.slice();}));
+  if(!had)for(let p=0;p<2;p++)putB(p,yield* passG(p,1,brRec(pre)));
   const rec=(node,path)=>{const k=kindOf(node);
     if(k==='chance')return{k,pot:node.pot,stk:node.stk};
     if(k!=='node')return{k};
@@ -1677,11 +1688,11 @@ function* snapG(){
       for(let h=0;h<n;h++)e[h]=nm[h]>1e-9?0.5+0.5*wl[pl][b+h]/nm[h]:NaN;putB(pl,nm);}delete o.at;o.ch.forEach(fill);})(top);
   return{v:1,root:top,hands:[C1[0].slice(),C2[0].slice(),C1[1].slice(),C2[1].slice()],W:[W[0].slice(),W[1].slice()]};
 }
-function free(){for(const nd of actNodes){nd.reg=null;nd.sum=null;}actNodes=[];list=[];X=null;root=null;ordH=[[],[]];ordS=[[],[]];boardOf=null;pool[0].length=pool[1].length=spool[0].length=spool[1].length=0;}
+function free(){brOf=null;for(const nd of actNodes){nd.reg=null;nd.sum=null;}actNodes=[];list=[];X=null;root=null;ordH=[[],[]];ordS=[[],[]];boardOf=null;pool[0].length=pool[1].length=spool[0].length=spool[1].length=0;}
 function actLen(path){let node=root,n=0;while(n<path.length&&node.type===ACT){const st=path[n];if(!(st>=0&&st<node.nA))throw new Error('badpath');node=node.children[st];n++;}return n;}
 function cards(){return{turn:turnCards.slice(),river0:riverCards[0].slice()};}
 function handList(){return[C1[0],C2[0],C1[1],C2[1]];}
-return{setup,iterate,exploit,view,actLen,cards,handList,evalCards,snapshot,free,part,run,iterG,explG,snapG,_dbg:()=>({cfr,nH,nS,C1,C2,W,ordH,ordS,boardOf,turnCards,riverCards,root,T,R,X})};
+return{setup,size,iterate,exploit,view,actLen,cards,handList,evalCards,snapshot,free,part,run,iterG,explG,snapG,_dbg:()=>({cfr,nH,nS,C1,C2,W,ordH,ordS,boardOf,turnCards,riverCards,root,T,R,X})};
 }
 /* ---------- xem flop từ ảnh chụp (cùng giao diện view / actLen / handList với SolverCore) ---------- */
 function SnapView(s){
@@ -1762,7 +1773,7 @@ if(typeof module!=='undefined'){module.exports=SolverCore;Object.assign(module.e
 <script>
 (function(){
 'use strict';
-const BUILD='24/12/2026';
+const BUILD='25/12/2026';
 const $=s=>document.querySelector(s);
 /* ---------- giao diện sáng / tối (nhớ lựa chọn) ---------- */
 function applyTheme(t){if(window.gtoFont)window.gtoFont(t);document.body.classList.toggle('lt',t==='lt');document.querySelectorAll('#thSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.th===t));try{localStorage.setItem('gtolab.theme',t);}catch(_){}}
@@ -2068,7 +2079,7 @@ function clearSol(){$('#runBox').hidden=true;sv.sol=null;sv.view=null;sv.path=[]
 let solView=null,reqId=0,askId=0,pend={}; // askId riêng: câu hỏi của tab Luyện tập không làm rơi câu trả lời mà tab Giải flop đang chờ
 function askView(path,cb,prog){if(!sv.worker||!sv.sol||!sv.sol.final){cb(null);return;}const id='a'+(++askId);pend[id]={cb,prog};sv.worker.postMessage({type:'view',id,path,final:true,advance:false});}
 let _unused=0; // solView: dữ liệu ô đang hiển thị, dùng cho bảng chi tiết
-function requestView(adv){if(sv.worker&&sv.sol)sv.worker.postMessage({type:'view',id:++reqId,path:sv.path,final:!!sv.sol.final,advance:!!adv});}
+function requestView(adv){if(sv.worker&&sv.sol)sv.worker.postMessage({type:'view',id:++reqId,path:sv.path,final:!!sv.sol.final,advance:!!adv,early:true});}
 function go(path,adv){sv.path=path;sv.mode=0;sv.pin=null;requestView(adv);}
 function renderStreets(){
   const v=sv.sol&&sv.view,ex=v?v.extra:[],cur=v?(v.kind==='chance'?v.street:v.street||0):0,picking=v&&v.kind==='chance';
@@ -2152,7 +2163,7 @@ function renderSol(){
     '<dl class="kv num">'+(isNode?'<dt'+tipA('EV trung bình của cả range, tính bằng big blind, so với việc bỏ bài ngay tại điểm này (fold = 0). Pot càng lớn thì con số này càng lớn.')+'>EV range '+names[p]+'</dt><dd>'+(EVW>0?fmt(EV/EVW,2)+' bb':'tính khi xong')+'</dd><dt'+tipA('Equity: tỷ lệ thắng trung bình của cả range mỗi bên nếu lật bài tới river mà không ai cược thêm.')+'>Equity '+names[0]+' / '+names[1]+'</dt><dd>'+(v.eq?pc(EQ[0]/EQW[0])+' / '+pc(EQ[1]/EQW[1]):'tính khi xong')+'</dd>':'')+
     '<dt'+tipA('Số combo mỗi bên còn trong range sau các hành động đã diễn ra. '+TIP_COMBO)+'>Combo còn lại '+names[0]+' / '+names[1]+'</dt><dd>'+fmt(CMB[0],1)+' / '+fmt(CMB[1],1)+'</dd></dl><details class="more" id="nodeMore" style="margin-top:10px"'+(nodeOpen?' open':'')+'><summary>Độ chính xác của lời giải</summary>'+statBox(sol)+'<dl class="kv num" style="margin-top:10px"><dt'+tipA('RAM solver cần trong lúc giải flop này. Giải xong trang chỉ giữ lại phần flop (vài chục KB) và trả phần còn lại cho máy.')+'>Bộ nhớ lúc giải</dt><dd>'+(sol.info.mem?fmt(sol.info.mem/1048576,0)+' MB':'–')+'</dd></dl></details>'+
     (sol.cached?'<p class="note" style="margin-top:8px">Flop này dùng <b>lời giải đã lưu</b>'+(sol.cached.lib?' (giải sẵn kèm trang)':'')+', không phải giải lại.</p>':'')+
-    (v.sub?'<p class="note" style="margin-top:8px">Turn '+cardHTML(v.sub.card)+' được giải riêng với <b>đủ 48 lá river</b>: exploitability <b class="num">'+fmt(v.sub.expl,2)+'%</b> pot turn sau '+v.sub.iter+' vòng ('+fmt(v.sub.ms/1000,1)+'s).</p>':'');
+    (v.sub?'<p class="note" style="margin-top:8px">Turn '+cardHTML(v.sub.card)+' được giải riêng với <b>đủ 48 lá river</b>: exploitability <b class="num">'+fmt(v.sub.expl,2)+'%</b> pot turn sau '+v.sub.iter+' vòng ('+fmt(v.sub.ms/1000,1)+'s).'+(v.sub.part?' <b>Bản tạm</b>, đang tinh chỉnh thêm.':'')+'</p>':'');
   solView={v,show,strat,cells,meta,H,nh,names};renderSolHand();
 }
 $('#nodeBox').addEventListener('toggle',e=>{if(e.target.id==='nodeMore')nodeOpen=e.target.open;},true);
@@ -2200,6 +2211,10 @@ function workerMain(self){
   // lời giải turn: cache = đã xong, inflight = đang giải dở. wantKey = lá mà một yêu cầu xem đang chờ; preKey = lá đang được giải trước.
   const cache=new Map(),inflight=new Map();let wantKey=null,wantId=0,preKey=null;
   const sleep=()=>new Promise(r=>setTimeout(r,0));
+  /* đo exploitability tốn gần bằng một vòng giải: đo ở vòng 10, 20, 40, rồi đoán vòng sẽ đạt đích từ hai lần đo gần nhất và đo đúng lúc đó.
+     hit(i): vòng này có đo không; add(i,e): ghi kết quả đo; est(i): sai số ước lượng giữa hai lần đo, cho thanh tiến độ */
+  function plan(target,max){let pi=0,pe=0,at=10,s=1.6;return{hit:i=>i>=at||i>=max,est:i=>pi?pe*Math.pow(i/pi,-s):null,
+    add(i,e){if(pi&&e<pe)s=Math.min(3,Math.max(0.8,Math.log(pe/e)/Math.log(i/pi)));pi=i;pe=e;at=Math.max(i+2,Math.min(i*2,i+60,Math.ceil(i*Math.pow(Math.max(1,e/target),1/s))));}};}
   // giải riêng một lá turn với đủ 48 lá river, dùng range hai bên lấy từ lời giải flop
   async function solveSub(key,flopPath,card){
     const vf=flop.view(flopPath,true);if(vf.kind!=='chance')throw new Error('badpath');
@@ -2207,9 +2222,12 @@ function workerMain(self){
     for(let p=0;p<2;p++){const r=vf.reach[p],c1=hs[p*2],c2=hs[p*2+1];for(let h=0;h<r.length;h++)if(r[h]>5e-4&&c1[h]!==card&&c2[h]!==card)ranges[p].push(c1[h],c2[h],r[h]);}
     if(!ranges[0].length||!ranges[1].length)return{empty:true};
     const sc=SolverCore(),info=sc.setup(Object.assign({},mainCfg,{board:mainCfg.board.concat(card),ranges,pot:vf.pot,stack:vf.stk,T:1,R:48,memLimit:1.5e9}));
-    const t0=Date.now();let expl=null,i=0;
-    while(i<300){i=sc.iterate();if(i%10===0){expl=sc.exploit();if(key===wantKey)self.postMessage({type:'subprog',id:wantId,card,iter:i,expl});if(expl<=0.3)break;await sleep();if(killed||(key!==wantKey&&key!==preKey))return null;}}
-    return{core:sc,hands:[{c1:info.hands[0],c2:info.hands[1]},{c1:info.hands[2],c2:info.hands[3]}],rivers:sc.cards().river0,expl,iter:i,ms:Date.now()-t0,pre:vf.crumbs};
+    const t0=Date.now(),pl=plan(0.3,300),r={core:sc,hands:[{c1:info.hands[0],c2:info.hands[1]},{c1:info.hands[2],c2:info.hands[3]}],rivers:sc.cards().river0,expl:null,iter:0,ms:0,pre:vf.crumbs};let ty=t0;
+    while(r.iter<300){r.iter=sc.iterate();const now=Date.now();
+      if(pl.hit(r.iter)){r.expl=sc.exploit();pl.add(r.iter,r.expl);r.ms=Date.now()-t0;if(key===wantKey)self.postMessage({type:'subprog',id:wantId,card,iter:r.iter,expl:r.expl});if(r.expl<=0.3)break;
+        if(r.expl<=3){early.set(key,r);early1(key);}}
+      if(now-ty>30){await sleep();ty=Date.now();if(killed||(key!==wantKey&&key!==preKey)){early.delete(key);return null;}}}
+    early.delete(key);r.ms=Date.now()-t0;return r;
   }
   function subFor(flopPath,card){
     const key=flopPath.join(',')+'|'+card;let s=cache.get(key);if(s){cache.delete(key);cache.set(key,s);return Promise.resolve(s);}
@@ -2217,18 +2235,25 @@ function workerMain(self){
     p=solveSub(key,flopPath,card).then(r=>{inflight.delete(key);if(r&&!r.empty){cache.set(key,r);if(cache.size>8)cache.delete(cache.keys().next().value);}return r;},e=>{inflight.delete(key);throw e;});
     inflight.set(key,p);return p;
   }
-  async function doView(m){
-    const id=m.id,fl=flop.actLen(m.path),fin=m.final&&isSnap; // EV chỉ có khi đã giải xong
-    if(m.path.length<=fl||!fin){const v=flop.view(m.path.slice(0,fl),fin,m.advance&&fin,m.rv);if(v.kind==='chance'){v.cards=live.slice();v.total=live.length;}return v;}
-    const flopPath=m.path.slice(0,fl),card=m.path[fl];if(live.indexOf(card)<0)throw new Error('badpath');
-    const key=flopPath.join(',')+'|'+card;wantKey=key;wantId=id;if(preKey!==key)preKey=null;
-    const s=await subFor(flopPath,card);if(s===null)return null;
-    if(s.empty){const v=flop.view(flopPath,true);v.cards=live.slice();v.total=live.length;v.emptyCard=card;return v;}
-    const sp=m.path.slice(fl+1),k=s.core.actLen(sp),conv=sp.slice();
+  // lời giải turn còn thô (dưới 3% pot) đã đủ để xem trước: gửi bản tạm (part) cho yêu cầu cho phép, bản cuối gửi sau
+  const early=new Map();let askM=null;
+  function early1(key){const m=askM,r=early.get(key);if(!m||!r||m.key!==key)return;try{const v=subView(m.m,r,m.fl,m.card);self.postMessage({type:'view',id:m.m.id,view:v,part:true});}catch(_){}}
+  function subView(m,s,fl,card){
+    const flopPath=m.path.slice(0,fl),sp=m.path.slice(fl+1),k=s.core.actLen(sp),conv=sp.slice();
     if(sp.length>k){const ix=s.rivers.indexOf(sp[k]);if(ix<0)throw new Error('badpath');conv[k]=ix;}
     const v=s.core.view(conv,true,m.advance),kk=s.core.actLen(v.path);
     v.path=flopPath.concat([card],v.path.map((x,i)=>i===kk?s.rivers[x]:x));v.crumbs=s.pre.concat([{t:'c',street:1,card}],v.crumbs);v.extra=[card].concat(v.extra);
     v.hands=s.hands;v.sub={expl:s.expl,iter:s.iter,ms:s.ms,card};return v;
+  }
+  async function doView(m){
+    askM=null;const id=m.id,fl=flop.actLen(m.path),fin=m.final&&isSnap; // EV chỉ có khi đã giải xong
+    if(m.path.length<=fl||!fin){const v=flop.view(m.path.slice(0,fl),fin,m.advance&&fin,m.rv);if(v.kind==='chance'){v.cards=live.slice();v.total=live.length;}return v;}
+    const flopPath=m.path.slice(0,fl),card=m.path[fl];if(live.indexOf(card)<0)throw new Error('badpath');
+    const key=flopPath.join(',')+'|'+card;wantKey=key;wantId=id;if(preKey!==key)preKey=null;
+    if(m.early){askM={key,m,fl,card};early1(key);}
+    const s=await subFor(flopPath,card);if(askM&&askM.m===m)askM=null;if(s===null)return null;
+    if(s.empty){const v=flop.view(flopPath,true);v.cards=live.slice();v.total=live.length;v.emptyCard=card;return v;}
+    return subView(m,s,fl,card);
   }
   // giải trước một lá turn trong lúc người dùng còn đang nghĩ; nhường chỗ ngay khi có yêu cầu xem một lá khác
   function doPrefetch(m){
@@ -2244,10 +2269,10 @@ function workerMain(self){
       self.postMessage({type:'sub',id:m.id,part,hands:s.hands,expl:s.expl,iter:s.iter,ms:s.ms,views});};
     try{s=subs.get(m.key);
       if(s)subs.delete(m.key);
-      else{const sc=SolverCore(),info=sc.setup(m.cfg);s={core:sc,hands:[{c1:info.hands[0],c2:info.hands[1]},{c1:info.hands[2],c2:info.hands[3]}],rivers:m.cfg.board.length===4?sc.cards().river0:null,expl:null,iter:0,ms:0,done:false};}
+      else{const sc=SolverCore(),info=sc.setup(m.cfg);s={core:sc,hands:[{c1:info.hands[0],c2:info.hands[1]},{c1:info.hands[2],c2:info.hands[3]}],rivers:m.cfg.board.length===4?sc.cards().river0:null,expl:null,iter:0,ms:0,done:false,pl:plan(m.target,m.maxIter)};}
       subs.set(m.key,s);while(subs.size>(m.keep||2))subs.delete(subs.keys().next().value);
       let ty=Date.now();
-      while(!s.done){const t0=Date.now();s.iter=s.core.iterate();const ck=s.iter%10===0;if(ck){s.expl=s.core.exploit();if(s.expl<=m.target||s.iter>=m.maxIter)s.done=true;}s.ms+=Date.now()-t0;
+      while(!s.done){const t0=Date.now();s.iter=s.core.iterate();const ck=s.pl.hit(s.iter);if(ck){s.expl=s.core.exploit();s.pl.add(s.iter,s.expl);if(s.expl<=m.target||s.iter>=m.maxIter)s.done=true;}s.ms+=Date.now()-t0;
         if(ck)self.postMessage({type:'subprog2',id:m.id,iter:s.iter,expl:s.expl,ms:s.ms});
         if(ck&&!s.done&&!early&&s.expl<=1.2&&s.ms>1500){early=true;send(true);}
         if(Date.now()-ty>40){await sleep();if(killed||tok!==subTok)return;ty=Date.now();}}
@@ -2286,11 +2311,11 @@ function workerMain(self){
       if(nt>1){info=core.setup(Object.assign({},m.cfg,{only:[]}));team=await crew(m.cfg,nt);if(killed){if(team)team.stop();return;}}
       if(!team)info=core.setup(m.cfg);
       info.threads=team?team.n:1;if(team)info.wasm=team.wasm;ready=true;self.postMessage({type:'init',info});
-      const t0=Date.now();let expl=null,i=0,fresh=false,said=0,drawn=0,rest=t0;
+      const t0=Date.now(),pl=plan(m.target,m.maxIter);let expl=null,i=0,fresh=false,said=0,drawn=0,rest=t0;
       while(i<m.maxIter){i=team?await team1(core.iterG(),team):core.iterate();fresh=false;let now=Date.now();
-        if(i%m.every===0||i===m.maxIter){expl=team?await team1(core.explG(),team):core.exploit();fresh=true;now=Date.now();const end=expl<=m.target||i>=m.maxIter,upd=!end&&now-drawn>400;if(upd)drawn=now;said=now;
+        if(pl.hit(i)){expl=team?await team1(core.explG(),team):core.exploit();pl.add(i,expl);fresh=true;now=Date.now();const end=expl<=m.target||i>=m.maxIter,upd=!end&&now-drawn>400;if(upd)drawn=now;said=now;
           self.postMessage({type:'progress',iter:i,expl,ms:now-t0,update:upd});if(end)break;}
-        else if(now-said>80){said=now;self.postMessage({type:'progress',iter:i,ms:now-t0});}
+        else if(now-said>80){said=now;self.postMessage({type:'progress',iter:i,ms:now-t0,est:pl.est(i)});}
         if(peekId&&expl!=null){const id=peekId;peekId=0;const snap=team?await team1(core.snapG(),team):core.snapshot();self.postMessage({type:'peek',id,snap,expl,iter:i});}
         if(!team&&now-rest>30){await sleep();rest=Date.now();}
         if(stop)break;}
@@ -2363,7 +2388,7 @@ function treeKeyOf(o){const t=treeCfgOf(o);return t.bets.map(b=>b.join('/')).joi
 /* ---------- hai cây cược dựng sẵn: Cơ bản (33/75 · 66 · 66) và Đầy đủ (33/50/75 · 66/125 · 66/125) ---------- */
 const TREES={std:{bF:'33, 75',bT:'66',bR:'66',t:'Flop 33%, 75% · turn và river 66%. Giải nhanh.'},full:{bF:'33, 50, 75',bT:'66, 125',bR:'66, 125',t:'Flop 33%, 50%, 75% · turn và river 66%, 125%. Spot chưa có trong kho sẽ giải lâu hơn khoảng 3 đến 4 lần.'}};
 function treeOf(){const k=treeCfg().bets.map(b=>b.join('/')).join(';');return k==='0.33/0.75;0.66;0.66'?'std':k==='0.33/0.5/0.75;0.66/1.25;0.66/1.25'?'full':'';}
-function setTree(id){const T=TREES[id];if(!T||treeOf()===id)return;$('#bF').value=T.bF;$('#bT').value=T.bT;$('#bR').value=T.bR;syncTreeUI();if(id==='full')libFull();boardChanged();}
+function setTree(id){const T=TREES[id];if(!T||treeOf()===id)return;$('#bF').value=T.bF;$('#bT').value=T.bT;$('#bR').value=T.bR;syncTreeUI();boardChanged();}
 function syncTreeUI(){
   const tk=treeOf();$('#treeSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tree===tk));$('#treeNote').textContent=tk?TREES[tk].t:'Bạn đang dùng cỡ cược tự chỉnh ở mục bên dưới.'; // ô tick overbet phản ánh hai ô bet turn và river; dòng đầu trang ghi mức rake đang dùng
   const has=id=>sizes(id,[]).some(x=>x>1.001);$('#ob').checked=has('#bT')&&has('#bR');
@@ -2373,17 +2398,19 @@ function syncTreeUI(){
 /* ---------- kho lời giải flop: bộ nhớ phiên + IndexedDB (nếu trình duyệt cho phép) + thư viện giải sẵn đi kèm trang ---------- */
 const store={mem:new Map(),meta:new Map(),db:null,dbChecked:false,lib:null,libReady:Promise.resolve(),dbReady:Promise.resolve()};
 function idbReq(name,mode,fn){return new Promise(res=>{if(!store.db){res(null);return;}try{const rq=fn(store.db.transaction(name,mode).objectStore(name));rq.onsuccess=()=>res(rq.result);rq.onerror=()=>res(null);}catch(_){res(null);}});}
-// thư viện giải sẵn (vài MB) chỉ tải khi cần: mở tab Giải flop, Luyện tập, hoặc khi tra kho
+// thư viện giải sẵn chỉ tải khi cần: mở tab Giải flop, Luyện tập, hoặc khi tra kho
 function storeInit(){storeInit2();}
-function libFile(src,name){return new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res();}};
-    try{const el=document.createElement('script');el.src=src;el.async=true;
-      el.onload=()=>{try{const L=window[name];if(L&&L.spots){store.lib=Object.assign(store.lib||{},L.spots);for(const k in L.spots){const m=L.spots[k].meta;if(m&&m.key===k&&!store.meta.has(k))store.meta.set(k,m);}}}catch(_){}fin();renderStoreNote();};
-      el.onerror=fin;document.head.appendChild(el);}catch(_){fin();}
-    setTimeout(fin,20000);});}
-function libLoad(){if(!store.libStarted){store.libStarted=true;store.libReady=libFile('library.js','GTO_LIB');}
-  return treeOf()==='full'?Promise.all([store.libReady,libFull()]):store.libReady;}
-// kho cho cây đầy đủ nằm ở file riêng, chỉ tải khi người dùng bật cây này
-function libFull(){if(!store.fullStarted){store.fullStarted=true;store.fullReady=libFile('library-full.js','GTO_LIB_FULL');}return store.fullReady;}
+function script(src){return new Promise(res=>{let done=false;const fin=ok=>{if(!done){done=true;res(ok);}};
+    try{const el=document.createElement('script');el.src=src;el.async=true;el.onload=()=>fin(true);el.onerror=()=>{el.remove();fin(false);};document.head.appendChild(el);}catch(_){fin(false);}
+    setTimeout(()=>fin(false),20000);});}
+// lib/index.js: thông tin của mọi spot giải sẵn. Lời giải nằm ở lib/<id>.js, mỗi file vài spot cùng cặp ghế và kiểu pot, chỉ tải khi mở (chia bằng src/split-lib.js). Tải hỏng (mất mạng) thì lần sau thử lại
+function libLoad(){if(!store.libP)store.libP=script('lib/index.js').then(()=>{const L=window.GTO_LIB;if(!L||!L.files){store.libP=null;return;}
+    if(!store.lib){store.lib={};for(const id in L.files)for(const m of L.files[id]){store.lib[m.key]={meta:m,file:id};if(!store.meta.has(m.key))store.meta.set(m.key,m);}renderStoreNote();}});
+  return store.libP;}
+function libFull(){return libLoad();} // hai cây cược dùng chung một mục lục
+const libFiles={};
+window.gtoLib=(id,snaps)=>{for(const k in snaps)if(store.lib&&store.lib[k]&&store.lib[k].file===id)store.lib[k].snap=snaps[k];};
+function libSpot(e){if(e.un||e.snap)return Promise.resolve(true);const id=e.file;if(!libFiles[id])libFiles[id]=script('lib/'+id+'.js').then(()=>{libFiles[id]=null;});return libFiles[id].then(()=>!!e.snap);}
 function storeInit2(){
   store.dbReady=new Promise(res=>{let done=false;const fin=db=>{if(done)return;done=true;store.db=db||null;store.dbChecked=true;res();};
     try{const rq=indexedDB.open('gtolab',1);
@@ -2397,8 +2424,8 @@ function storeGet(key){
   return Promise.all([libLoad(),store.dbReady]).then(()=>{
     const lib=store.lib&&store.lib[key]?store.lib[key]:null;
     return(store.mem.has(key)?Promise.resolve(store.mem.get(key)):idbReq('sol','readonly',st=>st.get(key))).then(own=>{
-      if(lib&&entQ(lib)>entQ(own)){if(!lib.un)lib.un={meta:lib.meta,snap:snapFromJSON(lib.snap)};return lib.un;}
-      return own&&own.meta&&own.snap?own:null;});});
+      const mine=own&&own.meta&&own.snap?own:null;if(!(lib&&entQ(lib)>entQ(own)))return mine;
+      return libSpot(lib).then(ok=>{if(!ok)return mine;if(!lib.un){lib.un={meta:lib.meta,snap:snapFromJSON(lib.snap)};lib.snap=null;}return lib.un;});});});
 }
 function storePut(key,ent){
   store.mem.set(key,ent);if(store.mem.size>60)store.mem.delete(store.mem.keys().next().value);store.meta.set(key,ent.meta);
@@ -2437,6 +2464,9 @@ function isPhone(){return!!((window.matchMedia&&matchMedia('(max-width:760px)').
 function memCap(){let c=isPhone()?7e8:3.2e9;const dm=navigator.deviceMemory;if(dm>0)c=Math.min(c,dm*2.5e8);return Math.max(c,3e8);}
 function syncAcc(){const sel=$('#acc'),o=Array.from(sel.options).find(x=>x.value==='49x48');if(!o)return;const srp=sv.type==='SRP';o.disabled=srp;o.textContent='Đầy đủ · 49 × 48'+(srp?' (chỉ pot 3-bet, 4-bet)':'');if(srp&&sel.value==='49x48')sel.value=isPhone()?'9x6':'16x9';}
 function mobNudge(el){if(!el||!isPhone())return;const r=el.getBoundingClientRect();if(r.top>window.innerHeight-80||r.bottom<0)el.scrollIntoView({behavior:motionOK()?'smooth':'auto',block:'nearest'});}
+// mức mẫu runout lớn nhất không vượt mức đang chọn mà máy vẫn đủ bộ nhớ để giải; trả về null nếu cả mức nhỏ nhất cũng không vừa
+const ACCS=[[49,48],[25,14],[16,9],[9,6],[7,5],[5,4]];
+function fitAcc(cfg){const c=SolverCore();for(const a of ACCS){if(a[0]>cfg.T)continue;const need=c.size(Object.assign({},cfg,{T:a[0],R:a[1]}));if(need<=cfg.memLimit)return a;}return null;}
 function solve(force){syncAcc();
   const s=sc(),err=$('#errBox');err.hidden=true;
   if(sv.board.length!==3||sv.board.includes(undefined)){err.textContent='Hãy chọn đủ 3 lá flop.';err.hidden=false;return;}
@@ -2445,12 +2475,15 @@ function solve(force){syncAcc();
   const acc=$('#acc').value.split('x').map(Number),tc=treeCfg(),donk=s.aggressor===s.oop||$('#donk').checked,target=parseFloat($('#tgt').value);
   const cb=canonBoard(sv.board),key=solKey({board:cb.board,pot,stack,bets:tc.bets,raises:tc.raises,donk,maxRaise:tc.maxRaise,rake:tc.rake,rakeCap:tc.rakeCap,rOOP:s.rOOP,rIP:s.rIP});
   const cfg=Object.assign({board:sv.board.slice(),ranges:[toCombos(s.rOOP),toCombos(s.rIP)],pot,stack,T:acc[0],R:acc[1],donk,memLimit:memCap()},tc);
+  let cut='';const fit=fitAcc(cfg);if(fit&&fit[0]<acc[0]){cut=' · mẫu giảm còn '+fit[0]+' × '+fit[1]+' vì cây này quá lớn cho máy';} // có lời giải sẵn đúng mức đang chọn thì vẫn mở bản đó
   stopWorker();clearSol();
-  const tok=sv.tok,job={key,cb,target,label:getFormat().id+' '+s.oop+' vs '+s.ip+' '+sv.type};sv.running=true;
+  const tok=sv.tok,job={key,cb,target,cut,label:getFormat().id+' '+s.oop+' vs '+s.ip+' '+sv.type};sv.running=true;
   $('#stopBtn').hidden=false;$('#solveBtn').disabled=true;$('#solveBtn').textContent='Đang giải…';$('#runBox').hidden=false;$('#runBox').classList.remove('fin');$('#progBar').style.width='2%';$('#runTxt').textContent='Đang tìm trong kho lời giải đã lưu…';
   renderSol();
   (force?Promise.resolve(null):storeGet(key)).then(ent=>{if(tok!==sv.tok)return;
-    runEngine(cfg,job,ent&&ent.meta.T*ent.meta.R>=acc[0]*acc[1]&&ent.meta.expl<=target+0.05?ent:null);},()=>{if(tok===sv.tok)runEngine(cfg,job,null);});
+    if(ent&&ent.meta.T*ent.meta.R>=acc[0]*acc[1]&&ent.meta.expl<=target+0.05){job.cut='';runEngine(cfg,job,ent);return;}
+    if(cut){cfg.T=fit[0];cfg.R=fit[1];if(ent&&!(ent.meta.T*ent.meta.R>=fit[0]*fit[1]&&ent.meta.expl<=target+0.05))ent=null;}else ent=null;
+    runEngine(cfg,job,ent);},()=>{if(tok!==sv.tok)return;if(cut){cfg.T=fit[0];cfg.R=fit[1];}runEngine(cfg,job,null);});
 }
 const engTxt=i=>(i.threads>1?i.threads+' luồng':'1 luồng')+(i.wasm?' WebAssembly':' JavaScript');
 function runEngine(cfg,job,ent){
@@ -2461,17 +2494,17 @@ function runEngine(cfg,job,ent){
   $('#runTxt').textContent=ent?'Đang mở lời giải đã lưu…':'Đang dựng cây cược…';
   w.onerror=e=>{err.textContent='Solver gặp lỗi: '+(e.message||'không rõ')+'. Thử mức runout thấp hơn.';err.hidden=false;stopWorker();clearSol();renderSol();};
   w.onmessage=e=>{const m=e.data;if(sv.worker!==w)return;
-    if(m.type==='init'){run.info=m.info;const hh=m.info.hands;run.hands=[{c1:hh[0],c2:hh[1]},{c1:hh[2],c2:hh[3]}];$('#runTxt').textContent='Cây: '+m.info.nodes+' nút · '+fmt(m.info.mem/1048576,0)+' MB · '+m.info.nH[0]+' vs '+m.info.nH[1]+' combo · '+engTxt(m.info);
+    if(m.type==='init'){run.info=m.info;const hh=m.info.hands;run.hands=[{c1:hh[0],c2:hh[1]},{c1:hh[2],c2:hh[3]}];$('#runTxt').textContent='Cây: '+m.info.nodes+' nút · '+fmt(m.info.mem/1048576,0)+' MB · '+m.info.nH[0]+' vs '+m.info.nH[1]+' combo · '+engTxt(m.info)+job.cut;
       $('#engNote').hidden=w.kind!=='main';}
     else if(m.type==='progress'){if(m.expl!=null)run.expl=m.expl;
-      let f=m.iter/run.maxIter;if(run.expl!=null&&run.expl>0)f=Math.max(f,Math.min(1,Math.log(100/run.expl)/Math.log(100/run.target)));
+      let f=m.iter/run.maxIter;const ex=m.expl!=null?m.expl:m.est!=null?m.est:run.expl;if(ex!=null&&ex>0)f=Math.max(f,Math.min(0.99,Math.log(100/ex)/Math.log(100/run.target)));f=run.f=Math.max(run.f||0,f);
       $('#progBar').style.width=Math.max(2,Math.min(100,f*100))+'%';
-      $('#runTxt').textContent='Vòng '+m.iter+' · '+(run.expl!=null?'exploitability '+fmt(run.expl,2)+'% pot · ':'')+fmt(m.ms/1000,0)+'s';
+      $('#runTxt').textContent='Vòng '+m.iter+' · '+(run.expl!=null?'exploitability '+(m.expl==null&&m.est!=null?'~'+fmt(m.est,1):fmt(run.expl,2))+'% pot · ':'')+fmt(m.ms/1000,0)+'s';
       if(tr.q&&tr.q.type==='needsol'&&!$('#view-train').hidden)renderTrain();
       if(m.update){if(!sv.sol)sv.sol={info:run.info,hands:run.hands,final:false};sv.sol.expl=m.expl;sv.sol.iter=m.iter;requestView();}}
     else if(m.type==='done'){if(!$('#view-flop').hidden)setTimeout(()=>mobNudge($('#solTitle')),300);if(!sv.sol)sv.sol={info:run.info,hands:run.hands};sv.sol.final=true;sv.sol.expl=m.expl;sv.sol.iter=m.iter;sv.sol.cached=m.cached||null;sv.running=false;
       $('#progBar').style.width='100%';$('#runBox').classList.add('fin');
-      $('#runTxt').textContent=m.cached?'Dùng lời giải đã lưu'+(m.cached.lib?' (giải sẵn kèm trang)':'')+': mẫu '+m.cached.T+' × '+m.cached.R+' · exploitability '+fmt(m.expl,2)+'% pot · không phải giải lại':'Xong: '+m.iter+' vòng · exploitability '+fmt(m.expl,2)+'% pot · '+fmt(m.ms/1000,m.ms<9950?1:0)+'s'+(run.info?' · '+engTxt(run.info):'');
+      $('#runTxt').textContent=m.cached?'Dùng lời giải đã lưu'+(m.cached.lib?' (giải sẵn kèm trang)':'')+': mẫu '+m.cached.T+' × '+m.cached.R+' · exploitability '+fmt(m.expl,2)+'% pot · không phải giải lại':'Xong: '+m.iter+' vòng · exploitability '+fmt(m.expl,2)+'% pot · '+fmt(m.ms/1000,m.ms<9950?1:0)+'s'+(run.info?' · '+engTxt(run.info):'')+job.cut;
       $('#stopBtn').hidden=true;$('#solveBtn').disabled=false;$('#solveBtn').textContent=m.cached?'Giải lại từ đầu':'Giải lại';
       if(!m.cached)storeOffer(job,run,m);
       requestView();trSync();}
@@ -2479,7 +2512,7 @@ function runEngine(cfg,job,ent){
       if(run.first&&v.path.length===0&&v.kind==='node'&&v.actions.length===1&&v.children[0]==='node'){run.first=false;go([0]);return;}
       run.first=false;
       if(v.kind!=='node'&&v.kind!=='chance'){go(v.path.slice(0,-1));return;}
-      sv.view=v;sv.path=v.path;renderSol();}
+      if(m.part&&v.sub)v.sub.part=true;sv.view=v;sv.path=v.path;renderSol();}
     else if(m.type==='subprog'){const pq=pend[m.id];if(pq){if(pq.prog)pq.prog(m);}else if(m.id===reqId)$('#solSub').textContent='Đang giải turn '+RANK_CH[m.card>>2]+SUIT_SYM[m.card&3]+' với đủ 48 lá river · vòng '+m.iter+' · exploitability '+fmt(m.expl,2)+'% pot';}
     else if(m.type==='viewerr'){const pq=pend[m.id];if(pq){delete pend[m.id];pq.cb(null);}else if(m.id===reqId&&sv.path.length)go([]);}
     else if(m.type==='error'){err.textContent=m.msg;err.hidden=false;stopWorker();clearSol();$('#runBox').hidden=true;renderSol();}
@@ -2510,7 +2543,7 @@ $('#stopBtn').addEventListener('click',()=>{if(sv.worker){sv.worker.postMessage(
 $('#treeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTree(b.dataset.tree);});
 $('#ob').addEventListener('change',e=>{['#bT','#bR'].forEach(id=>{const v=$(id).value.split(/[,; ]+/).map(x=>parseFloat(x)).filter(x=>x>0&&x<=500);
   const keep=v.filter(x=>x<=100);$(id).value=(e.target.checked?(keep.length?keep.slice(0,2):[66]).concat(125):(keep.length?keep:[66])).join(', ');});syncTreeUI();});
-$('#adv').addEventListener('change',e=>{if(e.target.id!=='ob')syncTreeUI();if(treeOf()==='full')libFull();renderStoreNote();});
+$('#adv').addEventListener('change',e=>{if(e.target.id!=='ob')syncTreeUI();renderStoreNote();});
 $('#storeClear').addEventListener('click',storeClear);
 /* ================= LUYỆN TẬP ================= */
 const VERD=[{t:'Tốt nhất',c:'#25a56c'},{t:'Đúng',c:'#4d9be0'},{t:'Thiếu chính xác',c:'#c69328'},{t:'Sai',c:'#c73f3a'},{t:'Sai nặng',c:'#b06bd0'}]; // đã kiểm tra tách màu cho người mù màu trên nền tối
@@ -3097,7 +3130,7 @@ function openSpot(st,path,cell,q){ // mở đúng một điểm của ván thậ
 }
 function openPre(H,s,cell){pre.hero=H;pre.sit=s;if(cell>=0)pre.cell=cell;renderPre();showView('preflop');try{location.hash='preflop';}catch(_){}}
 window.GTOLAB={$,fmt,pc,esc,tipA,card,cardHTML,RANK_CH,SUIT_SYM,SUIT_CLS,COL,comboCell,handInfo,snd,sndAct,motionOK,isPhone,mobNudge,makeGrid,paint,gradient,eqColor,bestHTML,evHTML,drawTable,preData,toCombos,actShort,actLong,actMeta,
-  VERD,TAG,STLAB,grade,tagOf,revAdd,logAdd,Engine,storeGet,storeOffer,memCap,getInputs,treeCfgOf,spotKeyOf,TREES,libFull,applyFormat,showView,openSpot,openPre,dayStr,dayLabel,
+  VERD,TAG,STLAB,grade,tagOf,revAdd,logAdd,Engine,storeGet,fitAcc,storeOffer,memCap,getInputs,treeCfgOf,spotKeyOf,TREES,libFull,applyFormat,showView,openSpot,openPre,dayStr,dayLabel,
   savedRange:k=>{const x=SAVED_R[k];return x&&typeof x.oop==='string'&&typeof x.ip==='string'?x:null;}};
 /* bản gọn: sắp lại phần hiển thị, không đụng solver, chart hay cách chấm điểm */
 const G3={open:false,round:[],shown:false};

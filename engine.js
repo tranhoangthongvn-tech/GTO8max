@@ -76,9 +76,15 @@ function buildTree(){
   actNodes=acts;
 }
 
+const DEEP={alpha:[1,2.2],gamma:[12,8]},LOW={alpha:[1.5,1.5],gamma:[5,5]}; // hai lịch giảm dần: stack sâu, và stack dưới 3 lần pot (pot 4-bet); đo thì mỗi lịch nhanh hơn ở loại pot của nó
+const DEF={allinThr:0.67,allinCap:1.5,maxRaise:1,donk:true,beta:0,rake:0,rakeCap:0};
+function size(c){ // số byte cây này sẽ dùng: chỉ dựng khung cây và đếm hand, để trang chọn mức mẫu vừa máy trước khi giải
+  cfg=Object.assign({},DEF,c);half=cfg.pot/2;const dead=new Set(cfg.board),n=cfg.ranges.map(r=>{let k=0;for(let i=0;i<r.length;i+=3)if(r[i+2]>0&&!dead.has(r[i])&&!dead.has(r[i+1]))k++;return k;});
+  buildTree();let b=0;for(const nd of actNodes)b+=(nd.street===0?1:nd.street===1?cfg.T:cfg.T*cfg.R)*nd.nA*n[nd.player]*8;actNodes=[];root=null;return b;
+}
 function setup(c){
-  cfg=Object.assign({allinThr:0.67,allinCap:1.5,maxRaise:1,donk:true,alpha:1.5,beta:0,gamma:5,rake:0,rakeCap:0},c);X=SP=null;
-  half=cfg.pot/2;iter=0;pool[0].length=pool[1].length=spool[0].length=spool[1].length=0;
+  cfg=Object.assign({},DEF,c.stack<3*c.pot?LOW:DEEP,c);X=SP=null;
+  half=cfg.pot/2;iter=0;brOf=null;pool[0].length=pool[1].length=spool[0].length=spool[1].length=0;
   const board=cfg.board,dead=new Uint8Array(52);for(const b of board)dead[b]=1;
   for(let p=0;p<2;p++){
     const src=cfg.ranges[p],a=[],b=[],w=[];
@@ -241,8 +247,9 @@ function cfr(node,p,reach,inst,mode){
   putB(q,r2);putS(q,sb);return out;
 }
 function step1(){
-  iter++;const k=iter-1,pa=Math.pow(k,cfg.alpha),pb=Math.pow(k,cfg.beta);
-  posD=pa/(pa+1);negD=k>0?pb/(pb+1):0;stratD=Math.pow(k/iter,cfg.gamma);
+  // hệ số giảm dần đổi dần trong 100 vòng đầu. Đừng hạ alpha cuối của DEEP xuống dưới 2,2: khi thử, một số spot bị dao động ngược
+  iter++;const k=iter-1,f=Math.min(1,k/100),at=x=>x[0]+(x[1]-x[0])*f,pa=Math.pow(k,at(cfg.alpha)),pb=Math.pow(k,cfg.beta);
+  posD=pa/(pa+1);negD=k>0?pb/(pb+1):0;stratD=Math.pow(k/iter,at(cfg.gamma));
 }
 function iterate(){step1();if(X){X.disc();X.it();}else for(let p=0;p<2;p++)putB(p,cfr(root,p,W[1-p],0,0));return iter;}
 function compatW(p){ // tổng trọng số đối thủ tương thích với từng hand của p
@@ -265,11 +272,15 @@ function part(j){ // tính phần của luồng này: giá trị tại các nút
 }
 function run(g){let r=g.next();while(!r.done)r=g.next(part(r.value));return r.value;}
 function* iterG(){step1();for(let p=0;p<2;p++)putB(p,yield* passG(p,0));return iter;}
+let brOf=null; // EV mọi nước ở flop từ lần đo gần nhất: {iter, pre}; ảnh chụp ở cùng vòng dùng lại, khỏi tính lần nữa
+const brRec=pre=>(node,a,cu)=>{let e=pre.get(node);if(!e)pre.set(node,e=[]);e[a]=cu.slice();};
 function* explG(){
-  let tot=0;const one=function*(p,mode){return cfg.only?yield* passG(p,mode):cfr(root,p,W[1-p],0,mode);};
+  const pre=new Map(),fl=cfg.board.length===3;brOf=null;
+  let tot=0;const one=function*(p,mode){return cfg.only||(fl&&mode===1)?yield* passG(p,mode,mode===1?brRec(pre):null):cfr(root,p,W[1-p],0,mode);};
   for(let p=0;p<2;p++){const u=yield* one(p,1),z=compatW(p);let v=0,Z=0;for(let h=0;h<nH[p];h++){v+=W[p][h]*u[h];Z+=W[p][h]*z[h];}putB(p,u);putB(p,z);
     if(cfg.rake>0){const e=yield* one(p,2);for(let h=0;h<nH[p];h++)v-=W[p][h]*e[h];putB(p,e);}
     tot+=v/Z;}
+  if(fl)brOf={iter,pre};
   return tot/2/cfg.pot*100; // % pot
 }
 const EQ_WL={type:CHANCE,street:1,child:{type:CHANCE,street:2,child:{type:SHOW,amt:1}}},EQ_T={type:CHANCE,street:2,child:{type:SHOW,amt:1}},EQ_R={type:SHOW,amt:1};
@@ -323,9 +334,9 @@ function view(path0,final,advance,rv){
 /* ảnh chụp toàn bộ phần flop (chiến thuật, EV, equity tại mọi nút): đủ để xem flop và làm đầu vào giải turn, không cần giữ cây lớn */
 function snapshot(){return run(snapG());}
 function* snapG(){
-  const pre=new Map(),eqR=[[],[]];
+  const had=brOf&&brOf.iter===iter,pre=had?brOf.pre:new Map(),eqR=[[],[]];
   // một lượt best response từ gốc cho mỗi người chơi là đủ EV của mọi hành động tại mọi nút flop
-  for(let p=0;p<2;p++)putB(p,yield* passG(p,1,(node,a,cu)=>{let e=pre.get(node);if(!e)pre.set(node,e=[]);e[a]=cu.slice();}));
+  if(!had)for(let p=0;p<2;p++)putB(p,yield* passG(p,1,brRec(pre)));
   const rec=(node,path)=>{const k=kindOf(node);
     if(k==='chance')return{k,pot:node.pot,stk:node.stk};
     if(k!=='node')return{k};
@@ -339,11 +350,11 @@ function* snapG(){
       for(let h=0;h<n;h++)e[h]=nm[h]>1e-9?0.5+0.5*wl[pl][b+h]/nm[h]:NaN;putB(pl,nm);}delete o.at;o.ch.forEach(fill);})(top);
   return{v:1,root:top,hands:[C1[0].slice(),C2[0].slice(),C1[1].slice(),C2[1].slice()],W:[W[0].slice(),W[1].slice()]};
 }
-function free(){for(const nd of actNodes){nd.reg=null;nd.sum=null;}actNodes=[];list=[];X=null;root=null;ordH=[[],[]];ordS=[[],[]];boardOf=null;pool[0].length=pool[1].length=spool[0].length=spool[1].length=0;}
+function free(){brOf=null;for(const nd of actNodes){nd.reg=null;nd.sum=null;}actNodes=[];list=[];X=null;root=null;ordH=[[],[]];ordS=[[],[]];boardOf=null;pool[0].length=pool[1].length=spool[0].length=spool[1].length=0;}
 function actLen(path){let node=root,n=0;while(n<path.length&&node.type===ACT){const st=path[n];if(!(st>=0&&st<node.nA))throw new Error('badpath');node=node.children[st];n++;}return n;}
 function cards(){return{turn:turnCards.slice(),river0:riverCards[0].slice()};}
 function handList(){return[C1[0],C2[0],C1[1],C2[1]];}
-return{setup,iterate,exploit,view,actLen,cards,handList,evalCards,snapshot,free,part,run,iterG,explG,snapG,_dbg:()=>({cfr,nH,nS,C1,C2,W,ordH,ordS,boardOf,turnCards,riverCards,root,T,R,X})};
+return{setup,size,iterate,exploit,view,actLen,cards,handList,evalCards,snapshot,free,part,run,iterG,explG,snapG,_dbg:()=>({cfr,nH,nS,C1,C2,W,ordH,ordS,boardOf,turnCards,riverCards,root,T,R,X})};
 }
 /* ---------- xem flop từ ảnh chụp (cùng giao diện view / actLen / handList với SolverCore) ---------- */
 function SnapView(s){
@@ -425,6 +436,10 @@ function workerMain(self){
   // lời giải turn: cache = đã xong, inflight = đang giải dở. wantKey = lá mà một yêu cầu xem đang chờ; preKey = lá đang được giải trước.
   const cache=new Map(),inflight=new Map();let wantKey=null,wantId=0,preKey=null;
   const sleep=()=>new Promise(r=>setTimeout(r,0));
+  /* đo exploitability tốn gần bằng một vòng giải: đo ở vòng 10, 20, 40, rồi đoán vòng sẽ đạt đích từ hai lần đo gần nhất và đo đúng lúc đó.
+     hit(i): vòng này có đo không; add(i,e): ghi kết quả đo; est(i): sai số ước lượng giữa hai lần đo, cho thanh tiến độ */
+  function plan(target,max){let pi=0,pe=0,at=10,s=1.6;return{hit:i=>i>=at||i>=max,est:i=>pi?pe*Math.pow(i/pi,-s):null,
+    add(i,e){if(pi&&e<pe)s=Math.min(3,Math.max(0.8,Math.log(pe/e)/Math.log(i/pi)));pi=i;pe=e;at=Math.max(i+2,Math.min(i*2,i+60,Math.ceil(i*Math.pow(Math.max(1,e/target),1/s))));}};}
   // giải riêng một lá turn với đủ 48 lá river, dùng range hai bên lấy từ lời giải flop
   async function solveSub(key,flopPath,card){
     const vf=flop.view(flopPath,true);if(vf.kind!=='chance')throw new Error('badpath');
@@ -432,9 +447,12 @@ function workerMain(self){
     for(let p=0;p<2;p++){const r=vf.reach[p],c1=hs[p*2],c2=hs[p*2+1];for(let h=0;h<r.length;h++)if(r[h]>5e-4&&c1[h]!==card&&c2[h]!==card)ranges[p].push(c1[h],c2[h],r[h]);}
     if(!ranges[0].length||!ranges[1].length)return{empty:true};
     const sc=SolverCore(),info=sc.setup(Object.assign({},mainCfg,{board:mainCfg.board.concat(card),ranges,pot:vf.pot,stack:vf.stk,T:1,R:48,memLimit:1.5e9}));
-    const t0=Date.now();let expl=null,i=0;
-    while(i<300){i=sc.iterate();if(i%10===0){expl=sc.exploit();if(key===wantKey)self.postMessage({type:'subprog',id:wantId,card,iter:i,expl});if(expl<=0.3)break;await sleep();if(killed||(key!==wantKey&&key!==preKey))return null;}}
-    return{core:sc,hands:[{c1:info.hands[0],c2:info.hands[1]},{c1:info.hands[2],c2:info.hands[3]}],rivers:sc.cards().river0,expl,iter:i,ms:Date.now()-t0,pre:vf.crumbs};
+    const t0=Date.now(),pl=plan(0.3,300),r={core:sc,hands:[{c1:info.hands[0],c2:info.hands[1]},{c1:info.hands[2],c2:info.hands[3]}],rivers:sc.cards().river0,expl:null,iter:0,ms:0,pre:vf.crumbs};let ty=t0;
+    while(r.iter<300){r.iter=sc.iterate();const now=Date.now();
+      if(pl.hit(r.iter)){r.expl=sc.exploit();pl.add(r.iter,r.expl);r.ms=Date.now()-t0;if(key===wantKey)self.postMessage({type:'subprog',id:wantId,card,iter:r.iter,expl:r.expl});if(r.expl<=0.3)break;
+        if(r.expl<=3){early.set(key,r);early1(key);}}
+      if(now-ty>30){await sleep();ty=Date.now();if(killed||(key!==wantKey&&key!==preKey)){early.delete(key);return null;}}}
+    early.delete(key);r.ms=Date.now()-t0;return r;
   }
   function subFor(flopPath,card){
     const key=flopPath.join(',')+'|'+card;let s=cache.get(key);if(s){cache.delete(key);cache.set(key,s);return Promise.resolve(s);}
@@ -442,18 +460,25 @@ function workerMain(self){
     p=solveSub(key,flopPath,card).then(r=>{inflight.delete(key);if(r&&!r.empty){cache.set(key,r);if(cache.size>8)cache.delete(cache.keys().next().value);}return r;},e=>{inflight.delete(key);throw e;});
     inflight.set(key,p);return p;
   }
-  async function doView(m){
-    const id=m.id,fl=flop.actLen(m.path),fin=m.final&&isSnap; // EV chỉ có khi đã giải xong
-    if(m.path.length<=fl||!fin){const v=flop.view(m.path.slice(0,fl),fin,m.advance&&fin,m.rv);if(v.kind==='chance'){v.cards=live.slice();v.total=live.length;}return v;}
-    const flopPath=m.path.slice(0,fl),card=m.path[fl];if(live.indexOf(card)<0)throw new Error('badpath');
-    const key=flopPath.join(',')+'|'+card;wantKey=key;wantId=id;if(preKey!==key)preKey=null;
-    const s=await subFor(flopPath,card);if(s===null)return null;
-    if(s.empty){const v=flop.view(flopPath,true);v.cards=live.slice();v.total=live.length;v.emptyCard=card;return v;}
-    const sp=m.path.slice(fl+1),k=s.core.actLen(sp),conv=sp.slice();
+  // lời giải turn còn thô (dưới 3% pot) đã đủ để xem trước: gửi bản tạm (part) cho yêu cầu cho phép, bản cuối gửi sau
+  const early=new Map();let askM=null;
+  function early1(key){const m=askM,r=early.get(key);if(!m||!r||m.key!==key)return;try{const v=subView(m.m,r,m.fl,m.card);self.postMessage({type:'view',id:m.m.id,view:v,part:true});}catch(_){}}
+  function subView(m,s,fl,card){
+    const flopPath=m.path.slice(0,fl),sp=m.path.slice(fl+1),k=s.core.actLen(sp),conv=sp.slice();
     if(sp.length>k){const ix=s.rivers.indexOf(sp[k]);if(ix<0)throw new Error('badpath');conv[k]=ix;}
     const v=s.core.view(conv,true,m.advance),kk=s.core.actLen(v.path);
     v.path=flopPath.concat([card],v.path.map((x,i)=>i===kk?s.rivers[x]:x));v.crumbs=s.pre.concat([{t:'c',street:1,card}],v.crumbs);v.extra=[card].concat(v.extra);
     v.hands=s.hands;v.sub={expl:s.expl,iter:s.iter,ms:s.ms,card};return v;
+  }
+  async function doView(m){
+    askM=null;const id=m.id,fl=flop.actLen(m.path),fin=m.final&&isSnap; // EV chỉ có khi đã giải xong
+    if(m.path.length<=fl||!fin){const v=flop.view(m.path.slice(0,fl),fin,m.advance&&fin,m.rv);if(v.kind==='chance'){v.cards=live.slice();v.total=live.length;}return v;}
+    const flopPath=m.path.slice(0,fl),card=m.path[fl];if(live.indexOf(card)<0)throw new Error('badpath');
+    const key=flopPath.join(',')+'|'+card;wantKey=key;wantId=id;if(preKey!==key)preKey=null;
+    if(m.early){askM={key,m,fl,card};early1(key);}
+    const s=await subFor(flopPath,card);if(askM&&askM.m===m)askM=null;if(s===null)return null;
+    if(s.empty){const v=flop.view(flopPath,true);v.cards=live.slice();v.total=live.length;v.emptyCard=card;return v;}
+    return subView(m,s,fl,card);
   }
   // giải trước một lá turn trong lúc người dùng còn đang nghĩ; nhường chỗ ngay khi có yêu cầu xem một lá khác
   function doPrefetch(m){
@@ -469,10 +494,10 @@ function workerMain(self){
       self.postMessage({type:'sub',id:m.id,part,hands:s.hands,expl:s.expl,iter:s.iter,ms:s.ms,views});};
     try{s=subs.get(m.key);
       if(s)subs.delete(m.key);
-      else{const sc=SolverCore(),info=sc.setup(m.cfg);s={core:sc,hands:[{c1:info.hands[0],c2:info.hands[1]},{c1:info.hands[2],c2:info.hands[3]}],rivers:m.cfg.board.length===4?sc.cards().river0:null,expl:null,iter:0,ms:0,done:false};}
+      else{const sc=SolverCore(),info=sc.setup(m.cfg);s={core:sc,hands:[{c1:info.hands[0],c2:info.hands[1]},{c1:info.hands[2],c2:info.hands[3]}],rivers:m.cfg.board.length===4?sc.cards().river0:null,expl:null,iter:0,ms:0,done:false,pl:plan(m.target,m.maxIter)};}
       subs.set(m.key,s);while(subs.size>(m.keep||2))subs.delete(subs.keys().next().value);
       let ty=Date.now();
-      while(!s.done){const t0=Date.now();s.iter=s.core.iterate();const ck=s.iter%10===0;if(ck){s.expl=s.core.exploit();if(s.expl<=m.target||s.iter>=m.maxIter)s.done=true;}s.ms+=Date.now()-t0;
+      while(!s.done){const t0=Date.now();s.iter=s.core.iterate();const ck=s.pl.hit(s.iter);if(ck){s.expl=s.core.exploit();s.pl.add(s.iter,s.expl);if(s.expl<=m.target||s.iter>=m.maxIter)s.done=true;}s.ms+=Date.now()-t0;
         if(ck)self.postMessage({type:'subprog2',id:m.id,iter:s.iter,expl:s.expl,ms:s.ms});
         if(ck&&!s.done&&!early&&s.expl<=1.2&&s.ms>1500){early=true;send(true);}
         if(Date.now()-ty>40){await sleep();if(killed||tok!==subTok)return;ty=Date.now();}}
@@ -511,11 +536,11 @@ function workerMain(self){
       if(nt>1){info=core.setup(Object.assign({},m.cfg,{only:[]}));team=await crew(m.cfg,nt);if(killed){if(team)team.stop();return;}}
       if(!team)info=core.setup(m.cfg);
       info.threads=team?team.n:1;if(team)info.wasm=team.wasm;ready=true;self.postMessage({type:'init',info});
-      const t0=Date.now();let expl=null,i=0,fresh=false,said=0,drawn=0,rest=t0;
+      const t0=Date.now(),pl=plan(m.target,m.maxIter);let expl=null,i=0,fresh=false,said=0,drawn=0,rest=t0;
       while(i<m.maxIter){i=team?await team1(core.iterG(),team):core.iterate();fresh=false;let now=Date.now();
-        if(i%m.every===0||i===m.maxIter){expl=team?await team1(core.explG(),team):core.exploit();fresh=true;now=Date.now();const end=expl<=m.target||i>=m.maxIter,upd=!end&&now-drawn>400;if(upd)drawn=now;said=now;
+        if(pl.hit(i)){expl=team?await team1(core.explG(),team):core.exploit();pl.add(i,expl);fresh=true;now=Date.now();const end=expl<=m.target||i>=m.maxIter,upd=!end&&now-drawn>400;if(upd)drawn=now;said=now;
           self.postMessage({type:'progress',iter:i,expl,ms:now-t0,update:upd});if(end)break;}
-        else if(now-said>80){said=now;self.postMessage({type:'progress',iter:i,ms:now-t0});}
+        else if(now-said>80){said=now;self.postMessage({type:'progress',iter:i,ms:now-t0,est:pl.est(i)});}
         if(peekId&&expl!=null){const id=peekId;peekId=0;const snap=team?await team1(core.snapG(),team):core.snapshot();self.postMessage({type:'peek',id,snap,expl,iter:i});}
         if(!team&&now-rest>30){await sleep();rest=Date.now();}
         if(stop)break;}

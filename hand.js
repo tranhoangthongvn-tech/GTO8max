@@ -201,8 +201,8 @@ function onMsg(m){
   const fl=AN.fl;
   if(m.type==='init'){if(fl)fl.run.info=m.info;}
   else if(m.type==='progress'){if(!fl||fl.snap)return;if(m.expl!=null){fl.expl=m.expl;if(fl.expl<=4&&(!fl.pq||fl.expl<=fl.pq.at/2))peek(fl);}
-    let f=m.iter/500;if(fl.expl>0)f=Math.max(f,Math.min(1,Math.log(100/fl.expl)/Math.log(100/fl.tgt)));
-    fl.pct=Math.max(3,Math.min(100,f*100));fl.txt='Đang giải flop · vòng '+m.iter+(fl.expl!=null?' · còn lệch '+fmt(fl.expl,1)+'% pot':'')+' · '+fmt(m.ms/1000,0)+' giây';prog(fl.pct,fl.txt);}
+    const ex=m.expl!=null?m.expl:m.est!=null?m.est:fl.expl;let f=m.iter/500;if(ex>0)f=Math.max(f,Math.min(0.99,Math.log(100/ex)/Math.log(100/fl.tgt)));
+    fl.pct=Math.max(fl.pct||3,Math.min(100,f*100));fl.txt='Đang giải flop · vòng '+m.iter+(ex!=null?' · còn lệch '+fmt(ex,1)+'% pot':'')+' · '+fmt(m.ms/1000,0)+' giây';prog(fl.pct,fl.txt);}
   else if(m.type==='peek'){if(fl&&!fl.snap&&fl.pq&&fl.pq.n===m.id){fl.prov=m.snap;pump();}}
   else if(m.type==='done'){if(!fl)return;fl.snap=m.snap;fl.prov=fl.pq=null;fl.meta={T:fl.run.info?fl.run.info.T:9,R:fl.run.info?fl.run.info.R:6,expl:m.expl,iter:m.iter,ev2:1};G.storeOffer(fl.job,fl.run,m);pump();}
   else if(m.type==='error'){if(fl&&!fl.snap){fl.err=m.msg;killEng();pump();}}
@@ -221,7 +221,7 @@ function ensureFlop(sp,hi){
     let a=0,b=0;for(let k=0;k<169;k++){a+=sp.rO[k];b+=sp.rI[k];}
     if(!(a>0)||!(b>0)){fl.err='Một bên không có range nào ở tình huống này nên không giải được.';pump();return;}
     fl.txt='Flop này chưa có trong kho, đang giải ngay trên máy bạn';prog(fl.pct,fl.txt);
-    try{eng().postMessage({type:'solve',cfg:sp.cfg(hi?[16,9]:[9,6]),maxIter:500,every:10,target:fl.tgt});}catch(e){fl.err='Không khởi động được solver trên trình duyệt này.';pump();}};
+    try{const q=hi?[16,9]:[9,6];eng().postMessage({type:'solve',cfg:sp.cfg(G.fitAcc(sp.cfg(q))||q),maxIter:500,every:10,target:fl.tgt});}catch(e){fl.err='Không khởi động được solver trên trình duyệt này.';pump();}};
   Promise.resolve(U.H.tree==='full'?G.libFull():null).then(()=>G.storeGet(sp.key)).then(go,()=>go(null));
   return fl;
 }
