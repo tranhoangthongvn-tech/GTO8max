@@ -2215,7 +2215,7 @@ function renderSol(){
     $('#acts').innerHTML=ph+'</div>';
   }
   $('#nodeBox').innerHTML='<div class="lbl" style="margin-bottom:8px">Hai bên ở điểm này</div>'+
-    '<dl class="kv num">'+(isNode?'<dt'+tipA('EV trung bình của cả range, tính bằng big blind, so với việc bỏ bài ngay tại điểm này (fold = 0). Pot càng lớn thì con số này càng lớn.')+'>EV range '+names[p]+'</dt><dd>'+(EVW>0?fmt(EV/EVW,2)+' bb':'tính khi xong')+'</dd><dt'+tipA('Equity: tỷ lệ thắng trung bình của cả range mỗi bên nếu lật bài tới river mà không ai cược thêm.')+'>Equity '+names[0]+' / '+names[1]+'</dt><dd>'+(v.eq?pc(EQ[0]/EQW[0])+' / '+pc(EQ[1]/EQW[1]):'tính khi xong')+'</dd>':'')+
+    '<dl class="kv num">'+(isNode?'<dt'+tipA('EV trung bình của cả range, tính bằng big blind, so với việc bỏ bài ngay tại điểm này (fold = 0). Pot càng lớn thì con số này càng lớn.')+'>EV range '+names[p]+'</dt><dd>'+(EVW>0?fmt(EV/EVW,2)+' bb':'tính khi xong')+'</dd><dt'+tipA('Equity: tỷ lệ thắng trung bình của cả range mỗi bên nếu lật bài tới river mà không ai cược thêm.')+'>Equity '+names[0]+' / '+names[1]+'</dt><dd>'+(v.eq?(EQW[0]>0&&EQW[1]>0?pc(EQ[0]/EQW[0])+' / '+pc(EQ[1]/EQW[1]):'không tính được: một bên không còn hand'):'tính khi xong')+'</dd>':'')+
     '<dt'+tipA('Số combo mỗi bên còn trong range sau các hành động đã diễn ra. '+TIP_COMBO)+'>Combo còn lại '+names[0]+' / '+names[1]+'</dt><dd>'+fmt(CMB[0],1)+' / '+fmt(CMB[1],1)+'</dd></dl><details class="more" id="nodeMore" style="margin-top:10px"'+(nodeOpen?' open':'')+'><summary>Độ chính xác của lời giải</summary>'+statBox(sol)+'<dl class="kv num" style="margin-top:10px"><dt'+tipA('RAM solver cần trong lúc giải flop này. Giải xong trang chỉ giữ lại phần flop (vài chục KB) và trả phần còn lại cho máy.')+'>Bộ nhớ lúc giải</dt><dd>'+(sol.info.mem?fmt(sol.info.mem/1048576,0)+' MB':'–')+'</dd></dl></details>'+
     (sol.cached?'<p class="note" style="margin-top:8px">Flop này dùng <b>lời giải đã lưu</b>'+(sol.cached.lib?' (giải sẵn kèm trang)':'')+', không phải giải lại.</p>':'')+
     (v.sub?'<p class="note" style="margin-top:8px">Turn '+cardHTML(v.sub.card)+' được giải riêng với <b>đủ 48 lá river</b>: exploitability <b class="num">'+fmt(v.sub.expl,2)+'%</b> pot turn sau '+v.sub.iter+' vòng ('+fmt(v.sub.ms/1000,1)+'s).'+(v.sub.part?' <b>Bản tạm</b>, đang tinh chỉnh thêm.':'')+'</p>':'');
@@ -2529,6 +2529,8 @@ function fitAcc(cfg){const c=SolverCore();for(const a of ACCS){if(a[0]>cfg.T)con
 function solve(force){syncAcc();
   const s=sc(),err=$('#errBox');err.hidden=true;
   if(sv.board.length!==3||sv.board.includes(undefined)){err.textContent='Hãy chọn đủ 3 lá flop.';err.hidden=false;return;}
+  const none=[[s.rOOP,s.oop],[s.rIP,s.ip]].find(x=>!x[0].some(w=>w>0));
+  if(none){err.textContent=sv.type==='SRP'?'Theo chart, '+none[1]+' không call open ở cặp ghế này (chỉ 3-bet hoặc fold) nên không có pot open-call để giải. Hãy chọn pot 3-bet, hoặc cặp ghế khác.':'Theo chart, '+none[1]+' không có hand nào đi tới pot này. Hãy chọn loại pot hoặc cặp ghế khác.';err.hidden=false;return;}
   const pot=parseFloat($('#potIn').value),stack=parseFloat($('#stackIn').value);
   if(!(pot>0)||!(stack>0)){err.textContent='Pot và stack phải là số dương.';err.hidden=false;return;}
   const acc=$('#acc').value.split('x').map(Number),tc=treeCfg(),donk=s.aggressor===s.oop||$('#donk').checked,target=parseFloat($('#tgt').value);

@@ -260,7 +260,8 @@ function streetGood(v){ // rare = có nước mà lời giải gần như không
   return true;
 }
 function pump(){ // chạy mỗi khi ván đổi hoặc có thêm lời giải
-  const H=U.H,R=U.R;if(!H||!R)return;AN.res=[];AN.live=[null,null,null];AN.note=null;AN.wait=null;
+  const H=U.H,R=U.R;if(!H||!R||H.f!==F().id)return; // vừa đổi sang bàn khác (ví dụ từ tab Luyện tập): ván này thuộc bàn cũ, lúc mở lại tab sẽ dựng lại
+  AN.res=[];AN.live=[null,null,null];AN.note=null;AN.wait=null;
   R.steps.forEach((s,i)=>{if(s.t==='a'&&s.st<0)AN.res[i]=resPre(s);});
   const sp=AN.sp=spec(H,R);if(sp)postRun(H,R,sp);
   draw();
