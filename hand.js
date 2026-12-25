@@ -204,7 +204,7 @@ function onMsg(m){
     const ex=m.expl!=null?m.expl:m.est!=null?m.est:fl.expl;let f=m.iter/500;if(ex>0)f=Math.max(f,Math.min(0.99,Math.log(100/ex)/Math.log(100/fl.tgt)));
     fl.pct=Math.max(fl.pct||3,Math.min(100,f*100));fl.txt='Đang giải flop · vòng '+m.iter+(ex!=null?' · còn lệch '+fmt(ex,1)+'% pot':'')+' · '+fmt(m.ms/1000,0)+' giây';prog(fl.pct,fl.txt);}
   else if(m.type==='peek'){if(fl&&!fl.snap&&fl.pq&&fl.pq.n===m.id){fl.prov=m.snap;pump();}}
-  else if(m.type==='done'){if(!fl)return;fl.snap=m.snap;fl.prov=fl.pq=null;fl.meta={T:fl.run.info?fl.run.info.T:9,R:fl.run.info?fl.run.info.R:6,expl:m.expl,iter:m.iter,ev2:1};G.storeOffer(fl.job,fl.run,m);pump();}
+  else if(m.type==='done'){if(!fl)return;fl.snap=m.snap;fl.prov=fl.pq=null;fl.meta={T:fl.run.info?fl.run.info.T:13,R:fl.run.info?fl.run.info.R:7,expl:m.expl,iter:m.iter,ev2:1,ac:1};G.storeOffer(fl.job,fl.run,m);pump();}
   else if(m.type==='error'){if(fl&&!fl.snap){fl.err=m.msg;killEng();pump();}}
   else if(m.type==='subprog2'){const q=AN.req;if(q&&q.id===m.id){q.pct=Math.max(3,Math.min(100,Math.log(100/Math.max(0.01,m.expl))/Math.log(100/0.3)*100));q.txt='Đang giải '+STN[q.st].toLowerCase()+' '+cTxt(q.card)+' · vòng '+m.iter+' · còn lệch '+fmt(m.expl,1)+'% pot';prog(q.pct,q.txt);}}
   else if(m.type==='sub'){const q=AN.req;if(q&&q.id===m.id){if(!m.part)AN.req=null;m.views.forEach(v=>{v.hands=m.hands;});AN.v[q.st]=Object.assign({},q,{views:m.views,hands:m.hands,expl:m.expl,iter:m.iter,ms:m.ms,part:!!m.part});pump();}}
@@ -216,12 +216,12 @@ function ensureFlop(sp,hi){
   killEng();AN.v=[null,null,null];
   fl=AN.fl={key:sp.key,snap:null,meta:null,err:null,expl:null,tgt:hi?0.5:1,pct:3,txt:hi?'Đang giải kỹ hơn':'Đang tìm trong kho lời giải',run:{info:null},job:{key:sp.key,cb:sp.cb,label:sp.label}};
   const go=ent=>{if(AN.fl!==fl)return;
-    if(ent&&ent.meta.expl<=1.05&&ent.meta.T*ent.meta.R>=(hi?144:54)){try{fl.snap=mapSnapSuits(unpackSnap(ent.snap),sp.cb.inv);fl.meta=ent.meta;}catch(_){fl.snap=null;}}
+    if(ent&&G.metaFits(ent.meta,hi?16:9,hi?9:6,1)){try{fl.snap=mapSnapSuits(unpackSnap(ent.snap),sp.cb.inv);fl.meta=ent.meta;}catch(_){fl.snap=null;}}
     if(fl.snap){pump();return;}
     let a=0,b=0;for(let k=0;k<169;k++){a+=sp.rO[k];b+=sp.rI[k];}
     if(!(a>0)||!(b>0)){fl.err='Một bên không có range nào ở tình huống này nên không giải được.';pump();return;}
     fl.txt='Flop này chưa có trong kho, đang giải ngay trên máy bạn';prog(fl.pct,fl.txt);
-    try{const q=hi?[16,9]:[9,6];eng().postMessage({type:'solve',cfg:sp.cfg(G.fitAcc(sp.cfg(q))||q),maxIter:500,every:10,target:fl.tgt});}catch(e){fl.err='Không khởi động được solver trên trình duyệt này.';pump();}};
+    try{const q=hi?[16,9]:[13,7];eng().postMessage({type:'solve',cfg:sp.cfg(G.fitAcc(sp.cfg(q))||q),maxIter:500,every:10,target:fl.tgt});}catch(e){fl.err='Không khởi động được solver trên trình duyệt này.';pump();}};
   Promise.resolve(U.H.tree==='full'?G.libFull():null).then(()=>G.storeGet(sp.key)).then(go,()=>go(null));
   return fl;
 }

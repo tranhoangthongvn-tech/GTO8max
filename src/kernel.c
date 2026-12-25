@@ -32,6 +32,7 @@ static Node*N;static int nN,nH[2],nP[2],T,R;
 static const int*C1[2],*C2[2],*SM[2];static const float*W[2];
 static const int*turnC,*rivC,*bOf,*WC[2],*WN[2];      /* WC[p][c*52+i]: các hand của p chứa lá c */
 static const u16*OH[2],*OR[2];static const int*ON[2];  /* theo board: hand xếp từ yếu tới mạnh, và thứ hạng của nó */
+static const float*WTc,*WRc,*AT[2],*AR[2];              /* trọng số từng lá mẫu, và hệ số theo hand bù cho phần mẫu bị chính hand đó chặn */
 static float wT,wR,posD,negD,stratD,offW;
 static int*PR,*PN;                                     /* chương trình cho từng gốc river: danh sách nút theo thứ tự đi trước */
 static TLS float*sp;                                   /* ngăn xếp bộ nhớ tạm */
@@ -181,11 +182,13 @@ static void turn(int root,int p,const float*reach,int k,int mode,float*out){
   float*save=sp;const int q=1-p,np=nP[p],nq=nP[q];Fr f;Bag B;B.p=p;B.b=0;B.ns=B.nf=0;down(&f,root,p,reach,k,mode,out,&B);flush(&B);
   int id[MR],m=0;const float*r0[MR],*rr[MR];float*v0[MR],*vv[MR];
 #define RUN { \
-    float*s2=sp;for(int i=0;i<m;i++){rr[i]=sp;sp+=nq;vv[i]=sp;sp+=np;memset(v0[i],0,4ul*np);}const vf w=spl(wR); \
-    for(int r=0;r<R;r++){const int c=rivC[k*R+r],in=k*R+r,*wq=WC[q]+c*52,*wp=WC[p]+c*52,nw=WN[q][c],nv=WN[p][c]; \
+    float*s2=sp;for(int i=0;i<m;i++){rr[i]=sp;sp+=nq;vv[i]=sp;sp+=np;memset(v0[i],0,4ul*np);} \
+    const float*aq=AR[q]+(long)k*nq,*ap=AR[p]+(long)k*np;for(int i=0;i<m;i++){float*x=sp;sp+=nq;const float*y=r0[i];for(int h=0;h<nq;h+=K)ST(x+h,LD(y+h)*LD(aq+h));r0[i]=x;} \
+    for(int r=0;r<R;r++){const vf w=spl(wR*WRc[k*R+r]);const int c=rivC[k*R+r],in=k*R+r,*wq=WC[q]+c*52,*wp=WC[p]+c*52,nw=WN[q][c],nv=WN[p][c]; \
       for(int i=0;i<m;i++){float*x=(float*)rr[i];memcpy(x,r0[i],4ul*nq);for(int j=0;j<nw;j++)x[wq[j]]=0;} \
       rivers(m,id,rr,vv,p,in,mode); \
       for(int i=0;i<m;i++){float*x=vv[i],*o=v0[i];for(int j=0;j<nv;j++)x[wp[j]]=0;for(int h=0;h<np;h+=K)ST(o+h,LD(o+h)+w*LD(x+h));}} \
+    for(int i=0;i<m;i++){float*o=v0[i];for(int h=0;h<np;h+=K)ST(o+h,LD(o+h)*LD(ap+h));} \
     sp=s2;m=0;}
   for(int i=0;i<f.n;i++){const Node*nd=N+f.g[i*PW];if(nd->type!=CHANCE||!f.rc[i])continue;id[m]=nd->ch[0];r0[m]=f.rc[i];v0[m]=f.vb[i];if(++m==MR)RUN}
   if(m)RUN
@@ -209,15 +212,17 @@ static void walk(int id,int p,const float*reach,int inst,int mode,float*out){
   const Node*nd=N+id;const int q=1-p,np=nP[p],nq=nP[q];float*save=sp;
   if(nd->type==FOLD){Term t={reach,out,nd->folder==p?-nd->amt:nd->amt-nd->rk,0};folds(p,&t,1);return;}
   if(nd->type==SHOW){Term t={reach,out,nd->amt,nd->rk};shows(p,bOf[inst],&t,1);return;}
-  if(nd->type==CHANCE){const int M=nd->street==1?T:R;const vf w=spl(nd->street==1?wT:wR);
+  if(nd->type==CHANCE){const int tn=nd->street==1,M=tn?T:R;const float*wc=tn?WTc:WRc+(long)inst*R,*aq=tn?AT[q]:AR[q]+(long)inst*nq,*ap=tn?AT[p]:AR[p]+(long)inst*np,w1=tn?wT:wR;
+    {float*x=sp;sp+=nq;for(int h=0;h<nq;h+=K)ST(x+h,LD(reach+h)*LD(aq+h));reach=x;}
 #ifdef NATIVE
     if(nd->street==1){float*all=sp;sp+=(long)M*np;
       #pragma omp parallel for schedule(dynamic,1)
       for(int k=0;k<M;k++){float*s0=sp;sp=arena(k);card(nd,p,reach,inst,k,mode,all+(long)k*np);sp=s0;}
-      memset(out,0,4ul*np);for(int k=0;k<M;k++)for(int h=0;h<np;h+=K)ST(out+h,LD(out+h)+w*LD(all+(long)k*np+h));sp=save;return;}
+      memset(out,0,4ul*np);for(int k=0;k<M;k++){const vf w=spl(w1*wc[k]);for(int h=0;h<np;h+=K)ST(out+h,LD(out+h)+w*LD(all+(long)k*np+h));}for(int h=0;h<np;h+=K)ST(out+h,LD(out+h)*LD(ap+h));sp=save;return;}
 #endif
     float*cu=sp;sp+=np;memset(out,0,4ul*np);
-    for(int k=0;k<M;k++){card(nd,p,reach,inst,k,mode,cu);for(int h=0;h<np;h+=K)ST(out+h,LD(out+h)+w*LD(cu+h));}
+    for(int k=0;k<M;k++){const vf w=spl(w1*wc[k]);card(nd,p,reach,inst,k,mode,cu);for(int h=0;h<np;h+=K)ST(out+h,LD(out+h)+w*LD(cu+h));}
+    for(int h=0;h<np;h+=K)ST(out+h,LD(out+h)*LD(ap+h));
     sp=save;return;}
   const int nA=nd->nA;float*cv[MAXA];for(int a=0;a<nA;a++){cv[a]=sp;sp+=np;}
   if(nd->player==p){for(int a=0;a<nA;a++)walk(nd->ch[a],p,reach,inst,mode,cv[a]);pNode(nd,p,inst,mode,cv,out);}
@@ -239,7 +244,7 @@ EXP("progWidth")int progWidth(void){return PW;}
 /* a: bảng địa chỉ và số nguyên do JavaScript ghi sẵn (cùng thứ tự với phía JavaScript) */
 EXP("init")void init(const int*a,float wt,float wr,float off){
   nN=a[0];T=a[1];R=a[2];N=(Node*)a[3];turnC=(int*)a[4];rivC=(int*)a[5];bOf=(int*)a[6];PR=(int*)a[7];PN=(int*)a[8];sp=(float*)a[9];
-  for(int p=0;p<2;p++){const int*b=a+10+p*12;nH[p]=b[0];nP[p]=b[1];C1[p]=(int*)b[2];C2[p]=(int*)b[3];SM[p]=(int*)b[4];W[p]=(float*)b[5];WC[p]=(int*)b[6];WN[p]=(int*)b[7];OH[p]=(u16*)b[8];OR[p]=(u16*)b[9];ON[p]=(int*)b[10];}
+  for(int p=0;p<2;p++){const int*b=a+10+p*12;nH[p]=b[0];nP[p]=b[1];C1[p]=(int*)b[2];C2[p]=(int*)b[3];SM[p]=(int*)b[4];W[p]=(float*)b[5];WC[p]=(int*)b[6];WN[p]=(int*)b[7];OH[p]=(u16*)b[8];OR[p]=(u16*)b[9];ON[p]=(int*)b[10];AT[p]=(float*)a[36+p*2];AR[p]=(float*)a[37+p*2];}WTc=(float*)a[34];WRc=(float*)a[35];
   wT=wt;wR=wr;offW=off;programs();}
 /* ba hệ số giảm dần của vòng hiện tại: regret dương, regret âm, chiến thuật trung bình */
 EXP("discount")void discount(float a,float b,float c){posD=a;negD=b;stratD=c;}
@@ -248,8 +253,65 @@ EXP("iterate")void iterate(float*u){for(int p=0;p<2;p++)top(p,W[1-p],0,u);}
 EXP("value")void value(int id,int p,const float*reach,int inst,int mode,float*out){go(id,p,reach,inst,mode,out);}
 /* (thắng - thua) của m range đối thủ trên mọi board mẫu; reach và out xếp liền nhau, mỗi dòng nP phần tử */
 EXP("equity")void equity(int p,int m,const float*reach,float*out){
-  const int q=1-p,np=nP[p],nq=nP[q];float*save=sp,*tmp=sp;sp+=(long)K*np;const vf w=spl(wT*wR);memset(out,0,4ul*m*np);
-  for(int i=0;i<T*R;i++)for(int j=0;j<m;j+=K){Term t[K];const int c=m-j<K?m-j:K;for(int l=0;l<c;l++)t[l]=(Term){reach+(long)(j+l)*nq,tmp+(long)l*np,1,0};
-    shows(p,bOf[i],t,c);for(int l=0;l<c;l++){float*o=out+(long)(j+l)*np;for(int h=0;h<np;h+=K)ST(o+h,LD(o+h)+w*LD(tmp+(long)l*np+h));}}
+  const int q=1-p,np=nP[p],nq=nP[q];float*save=sp,*tmp=sp;sp+=(long)K*np;float*rs=sp;sp+=(long)m*nq;memset(out,0,4ul*m*np);
+  for(int i=0;i<T*R;i++){const int k=i/R;const vf w=spl(wT*wR*WTc[k]*WRc[i]);const float*a=AT[p],*b=AR[p]+(long)k*np;
+    if(i%R==0)for(int j=0;j<m;j++)for(int h=0;h<nq;h+=K)ST(rs+(long)j*nq+h,LD(reach+(long)j*nq+h)*LD(AT[q]+h)*LD(AR[q]+(long)k*nq+h));
+    for(int j=0;j<m;j+=K){Term t[K];const int c=m-j<K?m-j:K;for(int l=0;l<c;l++)t[l]=(Term){rs+(long)(j+l)*nq,tmp+(long)l*np,1,0};
+    shows(p,bOf[i],t,c);for(int l=0;l<c;l++){float*o=out+(long)(j+l)*np;for(int h=0;h<np;h+=K)ST(o+h,LD(o+h)+w*LD(a+h)*LD(b+h)*LD(tmp+(long)l*np+h));}}}
   sp=save;}
+#endif
+
+#ifdef __wasm__
+/* ---- equity chính xác của từng cặp hand trên flop, qua mọi cặp turn + river, để bù sai số của mẫu runout ----
+   F[h][j]: thắng trừ thua trung bình trên đủ 990 runout; D = F trừ đi giá trị cùng loại tính trên mẫu.
+   Mỗi vòng giải chỉ còn một phép nhân ma trận với range, rất rẻ so với phần turn và river */
+static int hi5(int m){for(int h=12;h>=4;h--)if(((m>>(h-4))&31)==31)return h;return(m&0x100F)==0x100F?3:-1;}
+static inline int top1(int m){return 31-__builtin_clz(m);}
+static int tops(int m,int n){int v=0;for(;n>0&&m;n--){int r=top1(m);m^=1<<r;v=v<<4|r;}return v;}
+/* sm: rank theo từng chất, c: số lá mỗi rank */
+static int eval7(const int*sm,const unsigned char*c){
+  int all=sm[0]|sm[1]|sm[2]|sm[3];
+  for(int s=0;s<4;s++)if(__builtin_popcount(sm[s])>=5){int h=hi5(sm[s]);if(h>=0)return 8<<20|h<<16;for(int r=0;r<13;r++)if(c[r]==4)return 7<<20|r<<4|top1(all&~(1<<r));
+    int t=0,p=0;for(int r=0;r<13;r++){if(c[r]==3)t|=1<<r;else if(c[r]==2)p|=1<<r;}if(t){int a=top1(t),b=(t&~(1<<a))|p;if(b)return 6<<20|a<<4|top1(b);}return 5<<20|tops(sm[s],5);}
+  int q=0,t=0,p=0;for(int r=0;r<13;r++){if(c[r]==2)p|=1<<r;else if(c[r]==3)t|=1<<r;else if(c[r]==4)q|=1<<r;}
+  if(q){int r=top1(q);return 7<<20|r<<4|top1(all&~q);}
+  if(t){int a=top1(t),b=(t&~(1<<a))|p;if(b)return 6<<20|a<<4|top1(b);}
+  int h=hi5(all);if(h>=0)return 4<<20|h<<16;
+  if(t)return 3<<20|top1(t)<<8|tops(all&~t,2);
+  if(p&(p-1)){int x=tops(p,2);int a=x>>4,b=x&15;return 2<<20|x<<4|top1(all&~(1<<a|1<<b));}
+  if(p)return 1<<20|top1(p)<<12|tops(all&~p,3);
+  return tops(all,5);
+}
+typedef short sv __attribute__((vector_size(16)));
+typedef short svu __attribute__((vector_size(16),aligned(2),may_alias));
+typedef float f4 __attribute__((vector_size(16)));
+typedef float f4u __attribute__((vector_size(16),aligned(4),may_alias));
+/* thứ hạng dày đặc 1..k của mọi hand hai bên trên một board, 0 nếu hand trùng lá trên board */
+static void ranks(const int*bd,int n,const unsigned char*a,const unsigned char*b,short*o,int*key,int*ix,int*tmp){
+  int sm[4]={0},m=0;unsigned char c[13]={0};for(int i=0;i<5;i++){sm[bd[i]&3]|=1<<(bd[i]>>2);c[bd[i]>>2]++;}
+  for(int h=0;h<n;h++){int x=a[h],y=b[h];o[h]=0;if(x==bd[3]||x==bd[4]||y==bd[3]||y==bd[4]||x==255)continue;
+    int s0=sm[x&3];sm[x&3]|=1<<(x>>2);int s1=sm[y&3];sm[y&3]|=1<<(y>>2);c[x>>2]++;c[y>>2]++;key[h]=eval7(sm,c);c[x>>2]--;c[y>>2]--;sm[y&3]=s1;sm[x&3]=s0;ix[m++]=h;}
+  for(int sh=0;sh<24;sh+=8){int ct[257]={0};for(int i=0;i<m;i++)ct[((key[ix[i]]>>sh)&255)+1]++;for(int i=0;i<256;i++)ct[i+1]+=ct[i];for(int i=0;i<m;i++)tmp[ct[(key[ix[i]]>>sh)&255]++]=ix[i];int*t=ix;ix=tmp;tmp=t;}
+  int r=0,last=-1;for(int i=0;i<m;i++){int h=ix[i];if(key[h]!=last){r++;last=key[h];}o[h]=(short)r;}
+}
+/* n0, n1: số hand mỗi bên (n1p: làm tròn bội 8); c1,c2: lá của n0 hand rồi n1p hand (đệm 255); smp: TT*RR lá mẫu, sw trọng số từng river, ta/ra hệ số bù (đã nhân trọng số turn) */
+EXP("pairs")void pairs(int n0,int n1,int n1p,const unsigned char*c1,const unsigned char*c2,const int*flop,int TT,int RR,const int*tc,const int*rc,const float*tw,const float*rw,const float*ra0,const float*ra1,float*F,float*D,char*work){
+  const int n=n0+n1p;short*rk=(short*)work;work+=(1176l+(long)TT*RR)*n*2;int*key=(int*)work,*ix=key+n,*tmp=ix+n;short*row=(short*)(tmp+n);row=(short*)(((unsigned long)row+15)&~15ul);float*acc=(float*)(row+n1p);
+  int bd[5]={flop[0],flop[1],flop[2],0,0},nb=0;
+  for(int x=0;x<52;x++)for(int y=x+1;y<52;y++){if(x==bd[0]||x==bd[1]||x==bd[2]||y==bd[0]||y==bd[1]||y==bd[2])continue;bd[3]=x;bd[4]=y;ranks(bd,n,c1,c2,rk+(long)nb*n,key,ix,tmp);nb++;}
+  for(int t=0;t<TT;t++)for(int r=0;r<RR;r++){bd[3]=tc[t];bd[4]=rc[t*RR+r];ranks(bd,n,c1,c2,rk+(long)nb*n,key,ix,tmp);nb++;}
+  for(int h=0;h<n0;h++){float*f=F+(long)h*n1p,*d=D+(long)h*n1p;for(int j=0;j<n1p;j+=8)*(sv*)(row+j)=(sv){0};
+    for(int b=0;b<1176;b++){const short*q=rk+(long)b*n;const short r=q[h];if(!r)continue;q+=n0;const sv R=r-(sv){0};for(int j=0;j<n1p;j+=8){sv v=*(const svu*)(q+j);*(sv*)(row+j)+=((v>R)-(v<R))&(v!=(sv){0});}}
+    for(int j=0;j<n1p;j++){f[j]=row[j]*(1.f/990);acc[j]=0;}
+    for(int t=0;t<TT;t++){const float A=tw[t]*ra0[t*n0+h];const float*B=ra1+(long)t*n1p;for(int r=0;r<RR;r++){const short*q=rk+(long)(1176+t*RR+r)*n;const short z=q[h];if(!z)continue;q+=n0;const float w=A*rw[t*RR+r];
+        for(int j=0;j<n1p;j++)acc[j]+=w*B[j]*(float)((q[j]!=0)&(q[j]<z))-w*B[j]*(float)(q[j]>z);}}
+    for(int j=0;j<n1p;j++){const int x=c1[n0+j],y=c2[n0+j];if(x==c1[h]||x==c2[h]||y==c1[h]||y==c2[h])f[j]=d[j]=0;else d[j]=f[j]-acc[j];} /* hai hand trùng lá không gặp nhau */
+  }
+}
+/* tr=0: out[h] = tổng M[h][j]*x[j]; tr=1: out[j] = -tổng M[h][j]*x[h] */
+EXP("mulm")void mulm(int n0,int n1p,const float*M,int tr,const float*x,float*o){
+  if(!tr){for(int h=0;h<n0;h++){f4 s={0},s2={0};const float*m=M+(long)h*n1p;for(int j=0;j<n1p;j+=8){s+=*(const f4u*)(m+j)**(const f4u*)(x+j);s2+=*(const f4u*)(m+j+4)**(const f4u*)(x+j+4);}s+=s2;o[h]=s[0]+s[1]+s[2]+s[3];}return;}
+  for(int j=0;j<n1p;j++)o[j]=0;
+  for(int h=0;h<n0;h++){if(x[h]==0)continue;const f4 w=x[h]-(f4){0};const float*m=M+(long)h*n1p;for(int j=0;j<n1p;j+=4)*(f4u*)(o+j)-=w**(const f4u*)(m+j);}
+}
 #endif
