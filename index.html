@@ -142,7 +142,8 @@ main{padding:16px 20px 28px;max-width:1500px;margin:0 auto}
 <section class="view" id="view-preflop" aria-labelledby="tab-preflop">
   <div class="col left">
     <div class="panel">
-      <div class="lbl"><span class="stepn">1</span>Bấm ghế của bạn</div>
+      <div class="lbl"><span class="stepn">1</span>Chọn ô, rồi bấm ghế trên bàn</div>
+      <div class="slots" id="preSlots" role="group" aria-label="Đang đặt ghế cho ai"></div>
       <div class="table" id="preTable"></div>
       <div class="lbl" style="margin:12px 0 9px"><span class="stepn">2</span>Trước bạn đã có gì?</div><div class="sitgroup" id="preSits"></div>
     </div>
@@ -1092,6 +1093,16 @@ body.g3 .hr-ctl [data-go=first],body.g3 .hr-ctl [data-go=last]{display:none}body
 body.g3 #view-bot{grid-template-columns:minmax(0,1fr) 360px}
 .msgr{display:flex;align-items:center;gap:10px;margin:4px 0 10px}.msgr .bt-msg{flex:1;margin:0;text-align:left;font-weight:600}.msgr .btn{flex:none!important}#bt-coachP:not(.on){display:none}.keep{display:inline-flex;align-items:center;gap:8px;font-size:14px;min-height:44px}#bt-coachToggle{flex:1;min-height:46px}
 body.g3 .bt-sizes{margin-top:8px}
+/* Preflop: ô vai và ghế trên bàn dùng chung màu; ô đang sáng có mũi nhọn chỉ xuống bàn */
+.slots{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;margin:8px 0 14px;max-width:430px}.slots>div{position:relative}
+.slot{position:relative;width:100%;min-height:52px;padding:5px 4px;border:2px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--ink);display:grid;align-content:center;justify-items:center;gap:2px;font:600 18px/1.1 var(--disp);letter-spacing:0}
+.slot small{font:500 13px/1.15 var(--disp);color:var(--mute);letter-spacing:0;text-transform:none}.slot b{font-weight:600}
+.slot[aria-pressed="true"]::after{content:"";position:absolute;left:50%;bottom:-9px;width:14px;height:14px;margin-left:-7px;background:inherit;border:inherit;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.slot[aria-pressed="true"] small{color:inherit}
+.slots .hero .slot[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#1a1405}.slots .vill .slot[aria-pressed="true"]{background:#2a1a20;border-color:var(--b2);color:#ffd9cc}.slots .vill2 .slot[aria-pressed="true"]{background:#16263a;border-color:#4d9be0;color:#d6e9fb}
+body.lt .slot{background:#fbfcf7;border-color:#fbfcf7}body.lt .slots .hero .slot[aria-pressed="true"]{background:#163731;border-color:#163731;color:#fff8e2}body.lt .slots .vill .slot[aria-pressed="true"]{background:#f9ddd0;border-color:#f1905e;color:#8a3c1c}body.lt .slots .vill2 .slot[aria-pressed="true"]{background:#d8e8f8;border-color:#76b6f7;color:#22527f}
+.slots .x{position:absolute;top:-10px;right:-6px;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:#22527f;color:#fff;font:600 17px/22px var(--disp)}.slots .x::before{content:"";position:absolute;inset:-10px}
+#preTable .seat.off{opacity:.45}#preTable .mid .say{display:block;font:500 14px/1.3 var(--disp);text-wrap:balance}
 .bt-ctl:not(.off) .act:disabled{opacity:.35;box-shadow:none;cursor:default}.bt-ctl:not(.off) .btn:disabled{opacity:.4}
 #bt-coachBody .who b{display:inline-flex;gap:4px}
 /* ---- Tiến bộ ---- */
@@ -1110,7 +1121,7 @@ body.g3 #peek{display:none!important}
 body.g3 .foot{display:none}
 /* Preflop: bàn dẹt, câu trả lời, rồi bảng: vừa một màn hình */
 #view-preflop>.left{order:0}#view-preflop>.right{order:1}#view-preflop>.mid{order:2}
-#view-preflop>.left .lbl{display:none}body.g3 #view-preflop>.left>.panel{padding:8px}
+#view-preflop>.left .lbl{display:none}body.g3 .slots{margin:0 0 9px}body.g3 .slot{min-height:46px}body.g3 #view-preflop>.left>.panel{padding:8px}
 body.g3 #preTable{aspect-ratio:auto;max-width:none;margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:7px;border-radius:26px;background:var(--felt)}
 body.g3 #preTable .felt,body.g3 #preTable .dealer{display:none}
 body.g3 #preTable .seat{position:static;transform:none;min-width:0;min-height:44px;padding:4px 2px;font-size:16px;display:grid;align-content:center;justify-items:center}
@@ -1828,7 +1839,7 @@ if(typeof module!=='undefined'){module.exports=SolverCore;Object.assign(module.e
 <script>
 (function(){
 'use strict';
-const BUILD='25/12/2026';
+const BUILD='26/12/2026';
 const $=s=>document.querySelector(s);
 /* ---------- giao diện sáng / tối (nhớ lựa chọn) ---------- */
 function applyTheme(t){if(window.gtoFont)window.gtoFont(t);document.body.classList.toggle('lt',t==='lt');document.querySelectorAll('#thSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.th===t));try{localStorage.setItem('gtolab.theme',t);}catch(_){}}
@@ -2010,23 +2021,50 @@ function chipIco(n){let h='';
   else for(let i=0;i<n;i++){const y=11.2+(n-1)*4-i*8;h+='<rect x="2" y="'+y+'" width="26" height="7.2" rx="3.6" fill="var(--b'+(i+1)+')"/><path d="M8.6 '+y+'h3.4v7.2h-3.4zM18 '+y+'h3.4v7.2H18z" fill="#fffef8"/><path d="M2.6 '+(y+5.2)+'a3.6 3.6 0 0 0 3 2h18.8a3.6 3.6 0 0 0 3-2z" fill="#163731" opacity=".22"/>';}
   return '<svg viewBox="0 0 30 30" aria-hidden="true">'+h+'</svg>';}
 let preCells,preD,seatOpen=false;
+/* Mỗi vai trong tình huống có một ô: ghế của bạn, người open, người 3-bet... Ô đang sáng thì ghế bấm trên bàn vào vai đó. ok: những ghế hợp lệ cho vai */
+function preSlots(){
+  const H=pre.hero,s=pre.sit,S=sitsFor(H),O=getFormat().order,L=[{id:'me',c:'hero',t:'Ghế của bạn',v:H,ok:O}];if(s.kind==='rfi')return L;
+  if(s.kind==='vssq'){L.push({id:'vs',c:'vill2',t:'Người open',v:s.vs,ok:S.vsopen.filter(x=>canCallOpen(H,x))},{id:'sq',c:'vill',t:'Người squeeze',v:s.sq,ok:O.slice(O.indexOf(H)+1)});return L;}
+  L.push({id:'vs',c:'vill',t:s.kind==='vsopen'?'Người open':s.kind==='vs4'?'Người 4-bet':s.caller?'Người squeeze':'Người 3-bet',v:s.vs,ok:S[s.kind]});
+  const cs=s.kind==='vsopen'?callersBetween(s.vs,H):s.kind==='vs3'?callersBetween(H,s.vs):[];if(cs.length)L.push({id:'caller',c:'vill2',t:'Người call',v:s.caller||'',ok:cs});
+  return L;}
+/* đổi ghế của bạn mà vẫn giữ loại tình huống; đối thủ cũ hết hợp lệ thì lấy ghế hợp lệ gần nhất */
+function preSetHero(p){
+  const s=pre.sit,k=s.kind,S=sitsFor(p),O=getFormat().order,l=a=>a[a.length-1],keep=(a,x)=>a.includes(x)?x:l(a);pre.hero=p;let n=null;
+  if(k==='rfi')n=S.rfi?{kind:k}:null;
+  else if(k==='vssq'){const a=S.vsopen.filter(x=>canCallOpen(p,x)),b=O.slice(O.indexOf(p)+1);if(a.length&&b.length)n={kind:k,vs:keep(a,s.vs),sq:keep(b,s.sq)};}
+  else if(S[k].length){n={kind:k,vs:keep(S[k],s.vs)};if(s.caller&&(k==='vsopen'?callersBetween(n.vs,p):callersBetween(p,n.vs)).includes(s.caller))n.caller=s.caller;}
+  pre.sit=n||(S.rfi?{kind:'rfi'}:{kind:'vsopen',vs:l(S.vsopen)});pre.slot=pre.sit.kind==='rfi'?'me':'vs';renderPre();
+  if(!n)preSay(k==='rfi'?p+' là người cuối, luôn có người vào trước.':k==='vs3'?p+' hành động cuối, không ai 3-bet sau bạn.':k==='vssq'?'Bảng không có '+p+' call rồi bị squeeze.':p+' hành động đầu tiên, chưa ai open.');}
+function preWhy(id,p){
+  const H=pre.hero,s=pre.sit,O=getFormat().order,sau=O.indexOf(p)>O.indexOf(H);
+  if(id==='sq')return p+' hành động trước '+H+', không squeeze được.';
+  if(id==='caller'){const a=s.kind==='vsopen'?s.vs:H,b=s.kind==='vsopen'?H:s.vs,i=O.indexOf(p);return i>O.indexOf(a)&&i<O.indexOf(b)?'Theo bảng, '+p+' gần như không call ở đây.':p+' không nằm giữa '+a+' và '+b+'.';}
+  if(s.kind==='vs3')return p+' đã fold trước khi '+H+' open.';
+  return sau?p+' hành động sau '+H+', không thể open trước.':'Theo bảng, '+H+' gần như không call open của '+p+'.';}
+let preSayT=0;
+function preSay(t){const m=$('#preTable .mid');m.innerHTML='<span class="say" role="status">'+esc(t)+'</span>';clearTimeout(preSayT);preSayT=setTimeout(()=>{const x=$('#preTable .mid .say');if(x)x.parentNode.innerHTML=preD.mid;},3200);}
+function prePick(p){
+  const L=preSlots(),a=L.find(x=>x.id===pre.slot)||L[0],s=pre.sit;
+  if(a.id==='me'){if(p===pre.hero){if(L[1]){pre.slot='vs';renderPre();}}else preSetHero(p);return;}
+  if(p===a.v){if(a.id==='caller')preDrop();return;}
+  if(a.ok.includes(p)){
+    if(a.id==='caller')s.caller=p;else if(a.id==='sq')s.sq=p;
+    else{s.vs=p;if(s.caller&&!(s.kind==='vsopen'?callersBetween(p,pre.hero):callersBetween(pre.hero,p)).includes(s.caller))delete s.caller;}
+    renderPre();return;}
+  const o=L.find(x=>x.v===p);if(o){pre.slot=o.id;renderPre();return;} // bấm ghế đang giữ vai khác: chuyển sang đặt vai đó
+  preSay(preWhy(a.id,p));}
+function preDrop(){pre.sit={kind:pre.sit.kind,vs:pre.sit.vs};pre.slot='vs';renderPre();}
+$('#preSlots').addEventListener('click',e=>{if(e.target.closest('.x')){preDrop();return;}const b=e.target.closest('.slot');if(b){pre.slot=b.dataset.slot;renderPre();const f=$('#preSlots [data-slot="'+pre.slot+'"]');if(f)f.focus({preventScroll:true});}});
 function renderPre(){
+  if(pre.sk!==pre.sit.kind){pre.sk=pre.sit.kind;pre.slot='';}
   const d=preD=preData(),H=pre.hero,cls={},tag={};cls[H]='hero';tag[H]='BẠN';if(d.vill){cls[d.vill]='vill';tag[d.vill]=d.villTag;}(d.extra||[]).forEach(x=>{cls[x.p]='vill2';tag[x.p]=x.tag;});
-  drawTable($('#preTable'),{cls,tag,mid:d.mid,pick:p=>{pre.hero=p;const S=sitsFor(p),k=pre.sit.kind;
-    const ok=k==='rfi'?S.rfi:k==='vsopen'?S.vsopen.includes(pre.sit.vs):k==='vs3'?S.vs3.includes(pre.sit.vs):k==='vs4'?S.vs4.includes(pre.sit.vs):false;if(pre.sit.caller)pre.sit={kind:pre.sit.kind,vs:pre.sit.vs};
-    if(!ok)pre.sit=S.rfi?{kind:'rfi'}:{kind:'vsopen',vs:'BTN'};renderPre();}});
-  const S=sitsFor(H),on=(k,v)=>pre.sit.kind===k&&(k==='rfi'||pre.sit.vs===v);
-  const chips=(k,arr)=>arr.map(v=>'<button type="button" class="chip" data-k="'+k+'" data-v="'+v+'" aria-pressed="'+on(k,v)+'">'+v+'</button>').join('');
-  const sit=pre.sit,O=getFormat().order,later=O.slice(O.indexOf(H)+1),ops=later.length?S.vsopen.filter(x=>canCallOpen(H,x)):[];
-  const mchips=(k,arr,cur)=>arr.map(v=>'<button type="button" class="chip mw" data-k="'+k+'" data-v="'+v+'" aria-pressed="'+(cur===v)+'">'+(v||'Không ai')+'</button>').join('');
-  const has={rfi:S.rfi,vsopen:S.vsopen.length,vs3:S.vs3.length,vs4:S.vs4.length,vssq:ops.length};
-  let h='<div class="kinds">'+KINDS.filter(k=>has[k[0]]).map(k=>'<button type="button" class="kd" data-kind="'+k[0]+'" aria-pressed="'+(sit.kind===k[0])+'">'+chipIco(k[3])+'<span>'+(NARROW()?k[2]:k[1])+'</span></button>').join('')+'</div>',o='';
-  if(sit.kind==='vsopen'){o+='<div class="lbl">Ai open?</div><div class="chips">'+chips('vsopen',S.vsopen)+'</div>';const cs=callersBetween(sit.vs,H);if(cs.length)o+='<div class="lbl mwl">Có ai call trước bạn không?</div><div class="chips">'+mchips('caller',[''].concat(cs),sit.caller||'')+'</div>';}
-  if(sit.kind==='vs3'){o+='<div class="lbl">Ai 3-bet bạn?</div><div class="chips">'+chips('vs3',S.vs3)+'</div>';const cs=callersBetween(H,sit.vs);if(cs.length)o+='<div class="lbl mwl">Có ai đã call bạn trước đó không?</div><div class="chips">'+mchips('caller',[''].concat(cs),sit.caller||'')+'</div>';}
-  if(sit.kind==='vs4')o+='<div class="lbl">Ai open rồi 4-bet bạn?</div><div class="chips">'+chips('vs4',S.vs4)+'</div>';
-  if(sit.kind==='vssq')o+='<div class="lbl">Bạn call open của ai?</div><div class="chips">'+mchips('vssq',ops,sit.vs)+'</div><div class="lbl">Rồi ai squeeze?</div><div class="chips">'+mchips('sq',later,sit.sq)+'</div>';
-  if(o)h+='<div class="kopt">'+o+'</div>';
-  $('#preSits').innerHTML=h;
+  const L=preSlots();if(!L.some(x=>x.id===pre.slot))pre.slot=L[1]?'vs':'me';const now=L.find(x=>x.id===pre.slot);
+  getFormat().ring.forEach(p=>{if(!cls[p]&&!now.ok.includes(p))cls[p]='off';});
+  $('#preSlots').innerHTML=L.map(x=>'<div class="'+x.c+'"><button type="button" class="slot" data-slot="'+x.id+'" aria-pressed="'+(x===now)+'"><small>'+x.t+'</small><b>'+(x.v||'Không ai')+'</b></button>'+(x.id==='caller'&&x.v?'<button type="button" class="x" aria-label="Bỏ người call">×</button>':'')+'</div>').join('');
+  drawTable($('#preTable'),{cls,tag,mid:d.mid,pick:prePick});
+  const S=sitsFor(H),sit=pre.sit,has={rfi:S.rfi,vsopen:S.vsopen.length,vs3:S.vs3.length,vs4:S.vs4.length,vssq:S.vs3.length&&S.vsopen.some(x=>canCallOpen(H,x))};
+  $('#preSits').innerHTML='<div class="kinds">'+KINDS.filter(k=>has[k[0]]).map(k=>'<button type="button" class="kd" data-kind="'+k[0]+'" aria-pressed="'+(sit.kind===k[0])+'">'+chipIco(k[3])+'<span>'+(NARROW()?k[2]:k[1])+'</span></button>').join('')+'</div>';
   $('#preTitle').textContent=d.title;$('#preSub').textContent=d.sub;
   let tot=0,tr=0,tc=0;const data=[];
   for(let i=0;i<169;i++){const p=d.prior[i],r=d.r[i],c=d.c[i],n=cellCombos(i);tot+=n*p;tr+=n*p*r;tc+=n*p*c;
@@ -2076,14 +2114,8 @@ $('#preSits').addEventListener('click',e=>{const kd=e.target.closest('.kd');
     if(k==='rfi')pre.sit={kind:k};
     else if(k==='vssq')pre.sit={kind:k,vs:l(S.vsopen.filter(x=>canCallOpen(H,x))),sq:l(O.slice(O.indexOf(H)+1))};
     else pre.sit={kind:k,vs:S[k].includes(pre.sit.vs)?pre.sit.vs:l(S[k])};
-    renderPre();return;}
-  const b=e.target.closest('.chip');if(!b)return;const k=b.dataset.k,v=b.dataset.v,O=getFormat().order;
-  if(k==='rfi')pre.sit={kind:'rfi'};
-  else if(k==='caller')pre.sit={kind:pre.sit.kind,vs:pre.sit.vs,caller:v||null};
-  else if(k==='vssq'){const later=O.slice(O.indexOf(pre.hero)+1);pre.sit={kind:'vssq',vs:v,sq:pre.sit.kind==='vssq'&&later.includes(pre.sit.sq)?pre.sit.sq:later[later.length-1]};}
-  else if(k==='sq')pre.sit={kind:'vssq',vs:pre.sit.vs,sq:v};
-  else pre.sit={kind:k,vs:v};
-  renderPre();});
+    renderPre();}
+});
 preCells=makeGrid($('#preGrid'),i=>{pre.cell=i;renderPreHand();},i=>{pre.cell=i;renderPreHand();});
 
 /* ================= GIẢI FLOP ================= */
