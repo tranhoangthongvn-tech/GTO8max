@@ -187,6 +187,7 @@ function startHand(){
  G.deck=DECK.slice().sort(()=>Math.random()-.5);
  G.dealer=nx(G.dealer);setPositions();
  for(const p of G.ps)p.hole=[G.deck.pop(),G.deck.pop()];
+ G.log={start:G.ps.map(p=>p.chips),acts:[]};
  const sb=n()==2?G.dealer:nx(G.dealer),bb=nx(sb);
  post(G.ps[sb],SB);G.ps[sb].act='SB';post(G.ps[bb],BB);G.ps[bb].act='BB';
  G.cb=BB;G.mr=BB;
@@ -218,6 +219,7 @@ function act(i,type,to){
    G.toAct=new Set(G.ps.map((q,j)=>j).filter(j=>j!=i&&!G.ps[j].folded&&!G.ps[j].allIn))}
   else kind='call';
   p.act=p.allIn?'All-in '+p.bet:(pre.cb?'Raise ':'Bet ')+p.bet;log(`${p.name} ${p.act.toLowerCase()}`)}
+ G.log.acts.push({i,kind,to:p.bet,st:pre.street,ai:p.allIn});
  if(!p.hero&&kind!='fold')updateRange(i,kind,pre);
  if(pre.street==0){if(kind=='raise')G.pf.r.push(i);else if(kind=='call'&&G.pf.r.length<2)(G.pf.r.length?G.pf.c:G.pf.l).push(i);}else G.sq.push({i,kind,to:p.bet});
  if(pre.street==0){if(kind=='raise'){G.pfR++;if(G.pfR==1){G.pfOp=i;G.pfOpPos=p.pos}}else if(kind=='call'&&G.pfR==0)G.lim++}
@@ -368,7 +370,7 @@ function snapDec(){
  const h=G.ps[0],op=G.ps.map((p,i)=>i).filter(i=>i&&!G.ps[i].folded),pot=potTotal(),toCall=Math.min(G.cb-h.bet,h.chips);
  const C={H:G.H,st:G.street,pos:h.pos,seat:MAP[h.pos],hole:h.hole.slice(),board:G.board.slice(),pot,toCall,cb:G.cb,mr:G.mr,bet:h.bet,max:h.bet+h.chips,po:toCall?toCall/(pot+toCall):0,
   opps:op.map(i=>{const p=G.ps[i];return{i,name:p.name,persona:p.persona,pos:p.pos,bet:p.bet,chips:p.chips,allIn:p.allIn,w:Float32Array.from(p.w)}}),ip:op.every(i=>postOrd(0)>postOrd(i))};
- C.seed=seedOf(C);
+ C.seed=seedOf(C);C.tp=topicOf(op);
  if(C.st==0){C.tab=pfTable();C.to=pfSize();C.how=C.tab.chart?'chart':'rule';return C}
  const o=C.opps[0];
  if(op.length>1||op.length<1){C.how='est';return C}
@@ -378,6 +380,10 @@ function snapDec(){
  C.hp=hp;C.pot0=(G.root.pot+dead)/BB;C.stk=Math.min(h.bet+h.chips,o.bet+o.chips)/BB;C.at=replay(C,seq.map(x=>({p:x.i==0?hp:1-hp,kind:x.kind,to:x.to})));
  C.how=C.at&&C.stk>0.4?'solve':'est';return C;
 }
+// chủ đề của quyết định sau flop, để tab Tiến bộ tính điểm theo chủ đề
+function topicOf(op){const F=G.pf.r,h=G.ps[0],t=[],bl=p=>p=='SB'||p=='BB';if(!G.street||!F.length||op.length!=1)return'';
+ if(F.length==1){if(F[0]==0)t.push('open');else if(h.pos=='BB')t.push('bb')}else t.push(F.length==2?'3b':'4b');
+ if(bl(h.pos)&&bl(G.ps[op[0]].pos))t.push('bvb');return t.join(',')}
 const seedOf=C=>[C.st,C.hole.map(cid).sort().join('.'),C.board.map(cid).join('.'),C.pot,C.toCall,C.bet,C.max,C.opps.map(o=>o.persona+o.pos+o.bet+'/'+o.chips).join(',')].join('|');
 /* các hành động thật trên street này → trạng thái cược lúc bạn phải quyết định; null nếu thứ tự không phải của ván hai người */
 function replay(C,L){
@@ -532,7 +538,7 @@ function rec(type,to){
 }
 function logDec(C,d,o){ // chỉ ghi vào Tiến bộ những quyết định chấm được bằng bảng hoặc lời giải
  if(!o.g||(o.r.kind!='chart'&&o.r.kind!='solve'))return;const pre=C.st==0,kk=x=>pre?(x=='x'?'c':x):x,bad=o.g.v>=2;
- LAB.logAdd({m:pre?'pre':'post',st:C.st-1,pos:C.seat,sit:pre?C.tab.sit.kind:C.toCall?'face':'lead',v:o.g.v,p:o.g.pts,l:pre?0:o.g.loss||0,g:bad?LAB.tagOf(pre,kk(o.me.k),kk(o.best.k),o.me===o.best):null,f:'bot'});
+ LAB.logAdd({m:pre?'pre':'post',st:C.st-1,pos:C.seat,sit:pre?C.tab.sit.kind:C.toCall?'face':'lead',v:o.g.v,p:o.g.pts,l:pre?0:o.g.loss||0,g:bad?LAB.tagOf(pre,kk(o.me.k),kk(o.best.k),o.me===o.best):null,f:'bot',tp:pre?std(()=>LAB.tpOfPre(C.seat,C.tab.sit)):C.tp});
  if(bad&&pre){const s=C.tab.sit,c=cellOf(C.hole);LAB.revAdd({m:'pre',f:'std',H:C.seat,s,cell:c,pick:d.lbl,sig:['pre','std',C.seat,s.kind,s.vs||'',s.caller||'',s.sq||'',c].join('|')})}
 }
 const VT=v=>v<=1?['Đúng','#1f7f4c']:v==2?['Gần đúng','#96670f']:['Sai','#b23a34'];
@@ -547,10 +553,21 @@ function reviewHand(net){
    if(o.est)return row('Ước lượng','var(--mute)',same||o.loss<.04*o.r.pot?'Hợp lý.':nm+', hơn khoảng '+LAB.fmt(o.loss,1)+'bb.');
    m++;const v=o.g.v;if(v<=1)ok++;loss+=o.g.loss||0;const[t,c]=VT(v);
    return row(t,c,v<=1?'':nm+(o.g.loss>.005?', mất '+LAB.fmt(o.g.loss,1)+'bb':'')+(o.r.kind=='rule'?' (ước lượng)':'')+'.')});
-  $('reviewBody').innerHTML=`<h3>${res}</h3>`+(rows.length?`<p class="anssay" style="margin:6px 0 10px">${wt?'Đang chấm…':m?`Đúng <b>${ok}/${m}</b> quyết định${loss>.05?`, mất <b>${LAB.fmt(loss,1)}bb</b>`:''}.`:'Ván này chỉ có ước lượng, không tính điểm.'}</p>`+rows.join(''):'<p class="note bt-gap">Ván này bạn không phải ra quyết định nào.</p>')};
+  $('reviewBody').innerHTML=`<h3>${res}</h3>`+(rows.length?`<p class="anssay" style="margin:6px 0 10px">${wt?'Đang chấm…':m?`Đúng <b>${ok}/${m}</b> quyết định${loss>.05?`, mất <b>${LAB.fmt(loss,1)}bb</b>`:''}.`:'Ván này chỉ có ước lượng, không tính điểm.'}</p>`+rows.join(''):'<p class="note bt-gap">Ván này bạn không phải ra quyết định nào.</p>')+(D.length&&n()>2&&window.HRTAB?'<button type="button" class="btn" id="bt-openHand">Xem lại từng bước</button>':'')};
  H.review=draw;draw();$('review').hidden=false;
  if(coachOn)$('coachBody').innerHTML='<p class="note">Ván đã xong. Bấm <b>Ván tiếp theo</b> để chơi tiếp.</p>';
 }
+
+/* mở ván vừa xong trong mục Xem lại ván: 1bb = 20 chip, ghế UTG của bàn 6 người ứng với LJ của bàn 8 người */
+function openHand(){
+ const L=G.log,A=L.acts,h=G.ps[0],S=i=>MAP[G.ps[i].pos],K={fold:'f',check:'x',call:'c',bet:'b',raise:'r'},out=new Set(A.filter(a=>a.kind=='fold'&&a.st==0).map(a=>a.i));
+ const inn=G.ps.map((p,i)=>i).filter(i=>i&&!out.has(i)),last=[...A].reverse().find(a=>a.i&&!G.ps[a.i].folded&&a.kind!='check'),opp=inn.find(i=>!G.ps[i].folded&&last&&last.i==i)??inn.find(i=>!G.ps[i].folded)??inn[inn.length-1];
+ const eff=Math.min(L.start[0],opp!=null?L.start[opp]:Math.max(...L.start.slice(1)));
+ window.HRTAB.fromBot({hero:MAP[h.pos],cards:h.hole.map(labC),stack:eff/BB,opp:opp!=null?S(opp):null,seats:G.ps.map((p,i)=>S(i)),board:G.board.map(labC),
+  pre:A.filter(a=>a.st==0).map(a=>({s:S(a.i),k:a.kind=='check'?'c':K[a.kind],to:a.to/BB})),
+  post:[1,2,3].map(st=>A.filter(a=>a.st==st).map(a=>({s:S(a.i),k:K[a.kind],to:a.to/BB,ai:a.ai})))});
+}
+$('reviewBody').addEventListener('click',e=>{if(e.target.closest('#bt-openHand'))openHand()});
 
 /* ---------- vẽ bàn ---------- */
 const cardH=(c,sm)=>`<span class="cd ${SC[c.s]}${sm?'':' big'}">${rl(c.r)}<i>${SU[c.s]}</i></span>`;
